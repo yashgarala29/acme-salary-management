@@ -1,10 +1,13 @@
-package com.acme.salary.authentication;
+package com.acme.salary.authentication.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/**
+ * JPA entity mapped to the {@code app_user} authentication table.
+ */
 @Entity
 @Table(name = "app_user")
 class AppUser {

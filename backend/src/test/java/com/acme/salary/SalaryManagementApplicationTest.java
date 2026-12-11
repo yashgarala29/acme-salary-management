@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import com.acme.salary.configuration.SecurityConfiguration;
+import com.acme.salary.configuration.security.JwtProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -59,6 +59,9 @@ class SalaryManagementApplicationTest {
     @Autowired
     private JwtEncoder jwtEncoder;
 
+    @Autowired
+    private JwtProperties jwtProperties;
+
     @LocalServerPort
     private int port;
 
@@ -87,14 +90,26 @@ class SalaryManagementApplicationTest {
     @Test
     void servesHealthAndRejectsAnonymousApiCalls() throws Exception {
         assertThat(send(request("/actuator/health").GET()).statusCode()).isEqualTo(200);
-        assertThat(send(request("/api/v1/session").GET()).statusCode()).isEqualTo(401);
+        var session = send(request("/api/v1/session").GET());
+        assertThat(session.statusCode()).isEqualTo(401);
+        assertThat(JsonParserFactory.getJsonParser().parseMap(session.body()))
+                .containsEntry("code", "UNAUTHENTICATED");
         assertThat(send(request("/api/v1/auth/logout").POST(HttpRequest.BodyPublishers.noBody())).statusCode())
                 .isEqualTo(401);
     }
 
     @Test
-    void rejectsWrongPasswordAndUnknownAccount() throws Exception {
-        assertThat(login("hr1", "incorrect-password").statusCode()).isEqualTo(401);
+    void rejectsWrongPasswordUnknownAccountAndMissingCredentials() throws Exception {
+        var missing = login("  ", "");
+        assertThat(missing.statusCode()).isEqualTo(400);
+        assertThat(JsonParserFactory.getJsonParser().parseMap(missing.body()))
+                .containsEntry("code", "VALIDATION");
+
+        var wrongPassword = login("hr1", "incorrect-password");
+        assertThat(wrongPassword.statusCode()).isEqualTo(401);
+        assertThat(JsonParserFactory.getJsonParser().parseMap(wrongPassword.body()))
+                .containsEntry("code", "UNAUTHENTICATED");
+
         assertThat(login("unknown-account", TEST_PASSWORD).statusCode()).isEqualTo(401);
     }
 
@@ -153,8 +168,10 @@ class SalaryManagementApplicationTest {
         assertThat(send(request("/api/v1/auth/logout").header("Authorization", "Bearer " + expiredToken)
                 .POST(HttpRequest.BodyPublishers.noBody())).statusCode()).isEqualTo(401);
 
-        assertThat(send(request("/api/v1/session").header("Authorization", "Bearer " + wrongScopeToken).GET())
-                .statusCode()).isEqualTo(403);
+        var wrongScopeSession = send(request("/api/v1/session").header("Authorization", "Bearer " + wrongScopeToken).GET());
+        assertThat(wrongScopeSession.statusCode()).isEqualTo(403);
+        assertThat(JsonParserFactory.getJsonParser().parseMap(wrongScopeSession.body()))
+                .containsEntry("code", "FORBIDDEN");
         assertThat(send(request("/api/v1/auth/logout").header("Authorization", "Bearer " + wrongScopeToken)
                 .POST(HttpRequest.BodyPublishers.noBody())).statusCode()).isEqualTo(403);
     }
@@ -174,7 +191,7 @@ class SalaryManagementApplicationTest {
 
     private String encodeToken(String scope, Instant issuedAt, Instant expiresAt) {
         var claims = JwtClaimsSet.builder()
-                .issuer(SecurityConfiguration.JWT_ISSUER)
+                .issuer(jwtProperties.issuer())
                 .id(UUID.randomUUID().toString())
                 .subject("hr1")
                 .issuedAt(issuedAt)

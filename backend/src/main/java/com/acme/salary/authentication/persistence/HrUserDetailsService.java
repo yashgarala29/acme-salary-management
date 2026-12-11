@@ -1,4 +1,6 @@
-package com.acme.salary.authentication;
+package com.acme.salary.authentication.persistence;
+
+import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.User;
@@ -7,6 +9,9 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+/**
+ * Loads HR user credentials from SQLite for Spring Security authentication.
+ */
 @Slf4j
 @Service
 class HrUserDetailsService implements UserDetailsService {
@@ -14,7 +19,7 @@ class HrUserDetailsService implements UserDetailsService {
     private final AppUserRepository users;
 
     HrUserDetailsService(AppUserRepository users) {
-        this.users = users;
+        this.users = Objects.requireNonNull(users);
     }
 
     @Override
