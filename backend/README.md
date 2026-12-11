@@ -15,4 +15,6 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 
 Expect status `UP`. On macOS or Linux, use `./mvnw verify`.
 
+The application opens a SQLite file named `salary-management.db` in its working directory. To use another location, set `ACME_DB_PATH` to a file path in an existing writable directory before launching the app. Flyway runs on startup. Verification uses a separate temporary SQLite file.
+
 See the [development plan](../docs/development-plan.md) for the remaining backend slices and product questions.

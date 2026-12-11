@@ -5,8 +5,8 @@ Start with [the assessment requirements draft](requirements.md), then read [the 
 | Order | Commit scope | Verification |
 |---|---|---|
 | 1 | Backend bootstrap | Java 20 build, executable JAR and HTTP health check |
-| 2 | PostgreSQL and HR session | Flyway startup on PostgreSQL, authenticated session and role/CSRF tests |
-| 3 | Employee directory | Catalogs, registration with opening history, detail and paged search with PostgreSQL tests |
+| 2 | SQLite persistence | Flyway startup on a file-backed SQLite database and database integration tests |
+| 3 | HR session and employee directory | Authenticated session, role/CSRF tests, catalogs, registration with opening history, detail and paged search |
 | 4 | Salary revisions | Atomic current salary and history writes, validation, concurrent version conflicts and rollback |
 | 5 | Pay summaries | Filtered aggregates, independent currency groups and the worked example |
 | 6 | Demo seed | 10,000 deterministic employees, safe reruns and preservation of revisions |

@@ -1,2 +1,4 @@
 /backend/target/
+salary-management.db
+salary-management.db-*
 backend/.idea/
