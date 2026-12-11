@@ -1,0 +1,157 @@
+# ACME salary management | Implementation design
+
+**Audience.** A Java/Angular engineer or a coding model working one feature at a time. Read Salary-Requirements.md first. This design specifies a proposed release. The hiring brief fixes the persona, scale, end-to-end delivery, seed, tests, AI usage and review artifacts. Salary semantics, workflows and reporting choices need product confirmation. No implementation, performance measurement or deployment is claimed here.
+
+## 1. Product decisions to settle
+
+| Ask Incubyte | Working proposal | What changes if the answer differs |
+|---|---|---|
+| What does one salary amount represent? | Gross annual base pay in the employee’s agreed currency. | Add pay frequency or compensation components before defining totals. |
+| Which questions should the manager answer? | Current pay range, average, total and headcount by currency, filtered by country and department. | Revise the report contract and worked examples first. An org-wide monetary figure requires a reporting currency and rate policy. |
+| Is the date of a revision always today? | Changes apply on save. Retain the recorded time and actor. | Backdating or scheduling needs effective intervals, overlap rules, and an as-of query. |
+| Which employee and spreadsheet workflows are required? | Register, find and revise. Seed the initial workforce. | Import needs a template, duplicate policy and row error feedback. Transfers and departures change reporting membership. |
+| How should reviewers gain access? | One privately shared HR demo login, synthetic data only. | SSO or separate roles change identity setup and authorization tests. |
+
+If an answer is missing, keep the relevant proposal marked pending. The candidate approves the revised scope before handing a build phase to a model.
+
+## 2. Architecture and boundaries
+
+Use one Spring Boot application, one Angular SPA and PostgreSQL. Serve the built Angular assets and API from the same origin. At 10,000 employees a single relational transaction can protect both the current salary and its history. A filtered SQL aggregate can answer pay questions immediately after a committed edit. Independently deployed services would introduce a second consistency problem without an identified scaling need.
+
+| Boundary | Owns | Depends on |
+|---|---|---|
+| Angular feature pages | Routes, form state, accessibility, request cancellation and user feedback | Typed API clients |
+| REST controllers and exception advice | HTTP validation, authenticated identity, DTO mapping and error status | Application use cases |
+| Employee application service | Employee registration, detail lookup and atomic salary revision | EmployeeStore, SalaryHistoryStore, injected Clock |
+| Domain values | Salary amount validation and currency compatibility; immutable salary value | Java standard types |
+| Reporting query service | Filter validation and report DTOs | SalaryReportReader |
+| PostgreSQL adapters | Parameterized queries, projections, conditional update and append-only application writes to history | Spring JDBC and pooled DataSource |
+| Spring configuration | Bean wiring, transaction boundaries, authentication and migrations | Concrete adapters, Flyway, Spring Security |
+
+**Package map.** Use a Maven backend under backend/ with feature packages employee (domain, application, web, persistence), reporting (application, web, persistence), and configuration (security, clock). Keep employee reads and writes in the employee feature. Put migrations under src/main/resources/db/migration. Under frontend/src/app use employees/, reports/ and core/ for session and HTTP errors. Keep docs/requirements.md, docs/design.md and docs/ai-usage.md near the root. Pick mutually supported, pinned framework and build-tool versions at kickoff and commit the wrappers and lockfile. Java 21 is the proposed baseline.
+
+### Design patterns and SOLID in practice
+
+| Principle or pattern | Concrete decision | Review check |
+|---|---|---|
+| Single responsibility | AnnualSalary validates money, ReviseSalary orchestrates the change, and the SQL adapter persists it. | Changing HTTP field names cannot change salary calculations. |
+| Open/closed | A separate read projection serves pay analytics. A future report can introduce its own reader while reusing the employee write path. | Adding a report does not modify the revision transaction. |
+| Liskov substitution | A store contract defines missing rows, version conflicts and successful updates. | A test fake and JDBC adapter obey the same observable contract. Exercise actual locking with PostgreSQL. |
+| Interface segregation | SalaryReportReader exposes only aggregate reads. Employee writes and history reads have explicit methods. | The reporting service cannot issue employee updates through its dependency. |
+| Dependency inversion | Use cases receive feature-specific ports and a Clock via constructors. Spring wires JDBC adapters. | Unit tests construct use cases directly with a fixed clock. |
+| Repository, value object, application service | Hide SQL behind narrow ports, keep amount and currency together, and delimit a write transaction at the public service method. | A controller never edits rows or builds a report by loading all employees. |
+
+A class can implement multiple small ports. Introduce an interface where a caller needs a stable boundary. Use plain methods for a single calculation. This design needs neither a generic CRUD base class nor a factory for each entity.
+
+## 3. Data model and invariants
+
+| Table | Columns and constraints |
+|---|---|
+| department | code VARCHAR(24) PK, label VARCHAR(80) unique. Initial catalog ENG, OPS, SALES. |
+| employee | id UUID PK; employee_code VARCHAR(20) unique; display_name VARCHAR(100); country_code CHAR(2); department_code FK; currency CHAR(3); annual_amount NUMERIC(16,2); version BIGINT; updated_at TIMESTAMPTZ. All required. |
+| salary_change | employee_id FK, version BIGINT, previous_amount NUMERIC(16,2) nullable for registration, new_amount NUMERIC(16,2), currency CHAR(3), reason VARCHAR(240), changed_at TIMESTAMPTZ, changed_by VARCHAR(100). Composite PK (employee_id, version). |
+
+**Money.** Proposed catalog for the demo is INR, USD and GBP, with two decimal places. Accept plain positive decimal strings with up to 14 integer digits and up to two fractional digits. Reject scientific notation, grouping separators, excess scale, zero and negatives. Validate before database coercion. Use BigDecimal in Java, numeric in SQL and strings for transport. Return two decimal places. Round only the reported mean, once, to two places using HALF_UP. SUM can exceed the individual salary limit. Avoid casting a group total back to NUMERIC(16,2).
+
+**Identity.** Generate the UUID on the server. Normalize employee code to trimmed uppercase and require [A-Z0-9-] of length 1–20. Display names are trimmed, nonblank and may repeat. Country codes in the proposed demo catalog are IN, US and GB. Validate country and currency independently so an INR salary in the US remains representable. Currency, country, department and code are fixed after registration in this scope. Return the authoritative catalogs from the API. Enforce the same catalogs and positive amount constraints in the database. A registration starts at version 1 with one history row.
+
+**History.** Save previous and new values, currency, new employee version, UTC instant from the injected Clock, and the authenticated principal. Trim reasons, require 1–240 characters. A registration uses the fixed reason “Starting salary”. Reject a revision with an unchanged numeric amount. Updating a historical row is outside the application contract.
+
+**Access paths.** Primary keys support detail and history. Unique employee_code supports exact identity and a stable list order. Start with an index on (country_code, department_code). Test list and report SQL on the seeded dataset before adding additional indexes. Queries bind all values, treat search characters literally and order history by version descending. At this scale a measured scan for case-insensitive substring search is acceptable.
+
+## 4. Write workflow and consistency
+
+1. Authenticate the caller, validate the request DTO and resolve the actor server-side.
+2. For registration, begin a transaction, insert the employee and its version-1 history using one timestamp, then commit. Map duplicate code to a conflict, including a race between two registrations.
+3. For revision, read the employee inside a transaction. Return 404 if missing. Check expectedVersion before checking amount equality, so a stale retry gets a consistent error.
+4. Validate the new salary in the existing currency. Execute one conditional update matching id AND expected version. Set amount, timestamp and version = version + 1. A zero-row update after the initial read means a concurrent write won. Return a conflict.
+5. Insert the history row using the previously read amount and new version. Any failure rolls back both writes. Return success only after commit. After a timeout, the client reloads detail and history before offering another save. It never automatically replays a revision.
+6. Two tabs reading version 4 and submitting different amounts can produce only one version 5. The losing tab retains its draft and shows the persisted value for comparison. HR explicitly decides whether to submit again.
+
+## 5. REST contract
+
+Base path /api/v1. All business routes require the HR role. Amounts below are JSON strings. Times are UTC ISO-8601 strings. Use zero-based pages, default size 25 and maximum 100. Reject negative pages or invalid sizes with 400. A valid page beyond the end returns an empty items array. List envelopes use items, page, size and totalElements.
+
+| Method and path | Input | Success |
+|---|---|---|
+| GET /catalogs | None | 200 with countries, currencies and departments, each an array of {code,label}. |
+| GET /employees | Optional q (trimmed, max 100, case-insensitive literal substring of name or code), country, department, page, size. Combine supplied filters with AND. | 200 paged EmployeeView, ordered by employeeCode ascending. |
+| POST /employees | employeeCode, displayName, country, department, currency, annualAmount | 201 EmployeeView, Location points to the new detail endpoint. |
+| GET /employees/{id} | UUID | 200 EmployeeView. |
+| POST /employees/{id}/salary-revisions | annualAmount, reason, expectedVersion (positive integer) | 200 updated EmployeeView. |
+| GET /employees/{id}/salary-history | page, size | 200 paged {version,previousAmount,newAmount,currency,reason,changedAt,changedBy} in descending version order. Missing employee gives 404. |
+| GET /reports/pay-summary | Optional country, department | 200 {groups:[…]} with one row per represented currency in currency-code order. Empty match gives an empty array. |
+
+EmployeeView fields are id, employeeCode, displayName, country, department, currency, annualAmount, version and updatedAt. Use one error envelope {code,message,fieldErrors}, where fieldErrors maps field names to messages and defaults to an empty object. Use 400 VALIDATION for malformed or invalid inputs, 401 UNAUTHENTICATED, 403 FORBIDDEN (including invalid CSRF), 404 EMPLOYEE_NOT_FOUND, 409 DUPLICATE_EMPLOYEE_CODE or 409 STALE_VERSION. Map an unchanged revision to 400 with an annualAmount error. Unexpected failures return 500 INTERNAL_ERROR with a generic message. Keep database exceptions server-side.
+
+**Sample revision request** for an employee currently at version 1 with INR 600000.00
+
+```json
+{"annualAmount":"720000.00","reason":"Annual compensation review","expectedVersion":1}
+```
+
+**Sample report** after that revision, with a second employee earning INR 900000.00
+
+```json
+{"groups":[{"currency":"INR","employeeCount":2,"totalAnnualPay":"1620000.00","minAnnualPay":"720000.00","averageAnnualPay":"810000.00","maxAnnualPay":"900000.00"}]}
+```
+
+The report reads employee once, groups by currency and computes COUNT, SUM, MIN, AVG and MAX over current annual_amount. Joining salary_change would count an employee once per revision. The report must include each employee exactly once.
+
+## 6. Angular interaction design
+
+| Route / component | Interaction and state |
+|---|---|
+| /employees · EmployeeDirectory | Default landing page. Search, country and department filters above a paged table with code, name, country, department and annual salary including currency. Put filters and page in query parameters. Reset page on filter change. Debounce search, cancel superseded reads with switchMap, preserve filters on return from detail. |
+| /employees/new · RegisterEmployee | Reactive form with labeled catalog selectors and text-based decimal input. Show validation next to the field. Disable repeat submission while pending. On success navigate to its detail page. Map duplicate code to the employee code field. |
+| /employees/:id · EmployeeDetail | Show the current amount, currency and version. Display latest history first. An inline revision form collects amount and reason. Bind the version captured when editing began. After save replace detail from the response, reload first history page and announce success. On 409 preserve the draft, fetch fresh detail and require explicit review before resubmitting. |
+| /reports · PaySummary | Country and department selectors plus a table with one row per currency. Labels explicitly say annual base pay. Show the applied filters. Distinguish loading, empty results, fetch failure with retry, and ready state. |
+
+Use standalone components, typed reactive forms and feature-scoped HTTP clients. Keep calculations on the server. Display decimal strings without converting large totals to JavaScript Number. A small formatting pipe may group the integer portion as text while preserving the fraction and currency code. Provide keyboard-accessible controls, visible focus, table headers, linked error descriptions and live save feedback. On narrow screens allow the data table to scroll inside its own region. A page owns its transient state; shared global state is unnecessary for these flows.
+
+## 7. Demo access, seed and operations
+
+**Authentication design.** Use same-origin Spring Security form login and a server-side session. Serve Spring’s login form before the SPA for unauthenticated page requests. Return JSON 401 for expired sessions on API requests. Require ROLE_HR on every business route. Use an HttpOnly session cookie, Secure on HTTPS, and enable CSRF protection. Provide an authenticated GET /api/v1/session returning actor and a CSRF token/header name; the SPA fetches it after login and sends the header on same-origin writes and POST /logout. A 401 prompts sign-in; discard the old token after logout. Supply reviewer username and password hash via deployment secrets. Use synthetic pay records and avoid logging salary values, reasons, credentials or request bodies.
+
+**Seed design.** Provide an explicit demo seed command with a fixed input seed and stable employee codes DEMO-00001 through DEMO-10000. Distribute records across catalog countries, currencies and departments with a documented deterministic mapping. Generate names locally, initial salaries in cents, deterministic UUIDs and a fixed initial timestamp. Insert employees and opening history together. Serialize seed runs using a transaction-scoped PostgreSQL advisory lock. On rerun skip existing seed codes including their history, preserving subsequent edits. Fail on a conflicting identity. Run the seed only in a designated demo database. On a clean database expect exactly 10,000 employees and 10,000 opening entries. Reruns after normal use may include extra manually registered employees.
+
+**Deployment design.** Build the Angular bundle in CI, copy it into Spring static resources, package one runnable application image and connect it to a persistent PostgreSQL database. Configure SPA fallback only for client routes so /api errors stay JSON. Apply versioned Flyway migrations on release, run the seed explicitly, then smoke-test the deployed URL through login, search, edit, history and report. Keep the data volume across app restarts. Record the URL, private credential delivery method, local startup and test commands, and video link in the submission README. Record observed timings on the 10,000-row demo with environment and query plan if a list or report feels slow.
+
+## 8. Acceptance and verification matrix
+
+| ID | Scenario | Observable result | Test level |
+|---|---|---|---|
+| T1 | Validate “720000.00”, “0”, “-1”, “1.001”, overflow, blank reason, and unchanged amount | Only the positive in-range changed amount with a reason can revise salary | Plain JUnit, fixed clock |
+| T2 | Register two employees with the same normalized code | Exactly one employee and one opening event, second caller gets 409 | PostgreSQL integration |
+| T3 | Two independent transactions revise the same version | One success, one conflict, version increments once, history matches the winner | PostgreSQL integration with synchronized start |
+| T4 | Cause history insert to fail during a valid revision | Amount, version and history all retain their previous committed state | Transaction integration with controlled failing adapter |
+| T5 | Query INR 720000.00 and 900000.00 plus USD 100000.00; revise one employee multiple times | INR report matches example; distinct USD row; each employee counted once | Reporting integration |
+| T6 | Two employees earn 10.00 and 10.01 in one currency | Total 20.01 and average 10.01; a filter with no matches returns groups=[] | Reporting integration |
+| T7 | Search duplicate names, combine filters, navigate pages; search literal % | Stable ordering, no repeated rows on an unchanged dataset, literal matching | API integration |
+| T8 | Use expired session, wrong role, absent CSRF header | 401, 403 and 403 respectively; data unchanged | Spring Security integration |
+| T9 | Slow search response arrives late; conflict during form submission | Latest search stays visible; draft retained and current value displayed | Angular component + mocked HTTP |
+| T10 | Seed twice, revise a seeded employee between runs | Still 10,000 seeded employees, preserved revision, no duplicated opening rows | Seed integration |
+| T11 | Login → find employee → revise → history → filtered pay report → reload | New salary persists; total changes by exactly the delta and count stays constant | Browser smoke test on synthetic data |
+
+Keep most domain tests free of Spring and the database. Use real PostgreSQL for constraints, decimal arithmetic and races. Pin the test database image. The test run should control time, fixtures and ordering. Add a standalone use-case test for stale version precedence, another for missing employee and one for registration with its opening event.
+
+## 9. Build handoff for a smaller model
+
+Give the model the approved requirements, this design and **one row at a time**. Each row ends at a verifiable checkpoint. The candidate reviews the diff and actual test output before the next row. Commit each completed slice when it genuinely works so the history captures how the design evolved.
+
+| Phase | Model task and dependencies | Acceptance evidence |
+|---|---|---|
+| 0 · Scope | Record recruiter answers, accepted exclusions, examples and open points. Commit the one-page requirements before writing code. | Candidate-approved requirements and revised decisions. |
+| 1 · Foundation | Scaffold Maven, Angular and PostgreSQL. Configure migrations, same-origin login, session endpoint, empty directory route and test runners. | Reproducible local startup, authenticated API call and passing access tests. |
+| 2 · Directory | Build catalogs, employee/history schema, registration, detail and paged search end to end. Add the repeatable seed. | Open employee detail from directory, register another, run T2, T7 and T10. |
+| 3 · Salary revision | Implement domain value, transaction, history API and detail form. | T1, T3, T4, T8 and conflict portion of T9. Demonstrate stale update from two tabs. |
+| 4 · Pay questions | Implement filtered aggregate query, report contract and Angular table. Finish loading, empty, error and accessibility states. | T5, T6 and remaining T9. Check an INR and a USD employee together. |
+| 5 · Readiness | Package, deploy, run seed, exercise T11, document setup and record the demo. | Live URL tested after restart, test results, incremental Git log, demo link and AI usage notes. |
+
+**Reusable model prompt**
+
+> Work on phase [number] only. Read the approved requirements, the relevant design sections and the current repository. Identify the acceptance IDs for this phase. If a missing business decision changes stored data or an API contract, surface that question before coding. Implement the smallest end-to-end change that satisfies this phase. Use the specified money types and transaction semantics. Run the relevant tests. Report the files changed, commands run and results, unresolved issues and any deviation that needs my review. Describe a test as passing only after running it.
+
+**AI usage record.** For each meaningful AI-assisted decision capture the goal, a representative prompt, what the model proposed, what the candidate accepted or corrected, and the test or inspection that justified it. Keep actual evidence as work proceeds. A useful review exercise is to ask the model to predict what happens if two HR tabs save different salaries simultaneously, then compare its answer with T3.
+
+**Demo narrative.** Show the HR problem, the populated directory, a real salary edit, its history entry, and the corresponding change in a filtered report. Show why currencies are reported separately. Close with one design trade-off, one meaningful test and one concrete example of an AI suggestion that you verified or changed.
