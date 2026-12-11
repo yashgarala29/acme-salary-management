@@ -28,7 +28,7 @@ Use one Spring Boot application, one Angular SPA and PostgreSQL. Serve the built
 | PostgreSQL adapters | Parameterized queries, projections, conditional update and append-only application writes to history | Spring JDBC and pooled DataSource |
 | Spring configuration | Bean wiring, transaction boundaries, authentication and migrations | Concrete adapters, Flyway, Spring Security |
 
-**Package map.** Use a Maven backend under backend/ with feature packages employee (domain, application, web, persistence), reporting (application, web, persistence), and configuration (security, clock). Keep employee reads and writes in the employee feature. Put migrations under src/main/resources/db/migration. Under frontend/src/app use employees/, reports/ and core/ for session and HTTP errors. Keep docs/requirements.md, docs/design.md and docs/ai-usage.md near the root. Pick mutually supported, pinned framework and build-tool versions at kickoff and commit the wrappers and lockfile. Java 21 is the proposed baseline.
+**Package map.** Use a Maven backend under backend/ with feature packages employee (domain, application, web, persistence), reporting (application, web, persistence), and configuration (security, clock). Keep employee reads and writes in the employee feature. Put migrations under src/main/resources/db/migration. Under frontend/src/app use employees/, reports/ and core/ for session and HTTP errors. Keep docs/requirements.md, docs/design.md and docs/ai-usage.md near the root. Pick mutually supported, pinned framework and build-tool versions at kickoff and commit the wrappers and lockfile. Java 20 is the backend build and runtime target.
 
 ### Design patterns and SOLID in practice
 

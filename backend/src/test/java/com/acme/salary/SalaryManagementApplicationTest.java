@@ -25,11 +25,9 @@ class SalaryManagementApplicationTest {
                 URI.create("http://localhost:" + port + "/actuator/health"))
                 .timeout(Duration.ofSeconds(5))
                 .build();
-        try (var client = HttpClient.newHttpClient()) {
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            assertThat(response.statusCode()).isEqualTo(200);
-            assertThat(JsonParserFactory.getJsonParser()
-                    .parseMap(response.body())).containsEntry("status", "UP");
-        }
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(JsonParserFactory.getJsonParser()
+                .parseMap(response.body())).containsEntry("status", "UP");
     }
 }

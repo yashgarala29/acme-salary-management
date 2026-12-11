@@ -4,7 +4,7 @@ Start with [the assessment requirements draft](requirements.md), then read [the 
 
 | Order | Commit scope | Verification |
 |---|---|---|
-| 1 | Backend bootstrap | Java 21 build, executable JAR and HTTP health check |
+| 1 | Backend bootstrap | Java 20 build, executable JAR and HTTP health check |
 | 2 | PostgreSQL and HR session | Flyway startup on PostgreSQL, authenticated session and role/CSRF tests |
 | 3 | Employee directory | Catalogs, registration with opening history, detail and paged search with PostgreSQL tests |
 | 4 | Salary revisions | Atomic current salary and history writes, validation, concurrent version conflicts and rollback |

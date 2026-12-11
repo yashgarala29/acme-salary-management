@@ -1,6 +1,6 @@
 # ACME salary management backend
 
-Use JDK 21. From this directory, run the tests and package the application.
+Use JDK 20. From this directory, run the tests and package the application.
 
 ```powershell
 .\mvnw.cmd verify
