@@ -11,12 +11,15 @@ import java.util.UUID;
 
 import com.acme.salary.configuration.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.json.JsonParserFactory;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("demo")
 @DirtiesContext
+@ExtendWith(OutputCaptureExtension.class)
 class SalaryManagementApplicationTest {
 
     private static final String TEST_PASSWORD = "Abc@123";
@@ -153,6 +157,19 @@ class SalaryManagementApplicationTest {
                 .statusCode()).isEqualTo(403);
         assertThat(send(request("/api/v1/auth/logout").header("Authorization", "Bearer " + wrongScopeToken)
                 .POST(HttpRequest.BodyPublishers.noBody())).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void logsAuthLifecycleWithoutExposingCredentialsOrTokens(CapturedOutput output) throws Exception {
+        String token = accessToken();
+        assertThat(send(request("/api/v1/auth/logout").header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.noBody())).statusCode()).isEqualTo(204);
+
+        assertThat(output)
+                .contains("HR login succeeded for actor=hr1")
+                .contains("HR logout succeeded for actor=hr1")
+                .doesNotContain(TEST_PASSWORD)
+                .doesNotContain(token);
     }
 
     private String encodeToken(String scope, Instant issuedAt, Instant expiresAt) {

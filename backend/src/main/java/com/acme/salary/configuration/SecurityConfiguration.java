@@ -7,6 +7,7 @@ import java.time.Clock;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.acme.salary.authentication.RevokedTokens;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
+@Slf4j
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
 
@@ -56,6 +58,7 @@ public class SecurityConfiguration {
     SecretKey jwtKey() throws NoSuchAlgorithmException {
         var generator = KeyGenerator.getInstance("HmacSHA256");
         generator.init(256);
+        log.info("Generated ephemeral HS256 JWT signing key for issuer={}", JWT_ISSUER);
         return generator.generateKey();
     }
 
