@@ -1,4 +1,6 @@
 /backend/target/
 salary-management.db
 salary-management.db-*
+salary-management-demo.db
+salary-management-demo.db-*
 backend/.idea/
