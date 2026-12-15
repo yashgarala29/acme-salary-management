@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.acme.salary.employee.application.EmployeeSearchCriteria.Direction;
 import com.acme.salary.employee.application.EmployeeSearchCriteria.Sort;
+import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.DepartmentRepository;
 import com.acme.salary.employee.persistence.EmployeeSearchRepository;
 import org.junit.jupiter.api.Test;
@@ -27,12 +28,12 @@ class SearchEmployeesTest {
 
     @Test
     void defaultsToFirstPageOfTwentyFiveSortedByEmployeeCode() {
-        var empty = new EmployeeSearchPage(List.of(), 0, 25, 0);
+        var empty = new PageResult<Employee>(List.of(), new PageRequest(0, 25), 0);
         when(employees.search(any())).thenReturn(empty);
 
         assertThat(useCase.search(request(Map.of()))).isEqualTo(empty);
         verify(employees).search(new EmployeeSearchCriteria(null, null, null, null, null, null,
-                0, 25, Sort.EMPLOYEE_CODE, Direction.ASC));
+                new PageRequest(0, 25), Sort.EMPLOYEE_CODE, Direction.ASC));
         assertThat(empty.totalPages()).isZero();
         assertThat(empty.hasNext()).isFalse();
         assertThat(empty.hasPrevious()).isFalse();
@@ -44,7 +45,7 @@ class SearchEmployeesTest {
         useCase.search(request(Map.of("q", " 	" + search)));
 
         verify(employees).search(new EmployeeSearchCriteria(search.strip(), null, null, null, null, null,
-                0, 25, Sort.EMPLOYEE_CODE, Direction.ASC));
+                new PageRequest(0, 25), Sort.EMPLOYEE_CODE, Direction.ASC));
     }
 
     @Test
@@ -52,7 +53,7 @@ class SearchEmployeesTest {
         useCase.search(request(Map.of("q", " 	 ")));
 
         verify(employees).search(new EmployeeSearchCriteria(null, null, null, null, null, null,
-                0, 25, Sort.EMPLOYEE_CODE, Direction.ASC));
+                new PageRequest(0, 25), Sort.EMPLOYEE_CODE, Direction.ASC));
     }
 
     @Test
@@ -60,7 +61,7 @@ class SearchEmployeesTest {
         String search = "𠮷".repeat(100);
         useCase.search(request(Map.of("q", search)));
         verify(employees).search(new EmployeeSearchCriteria(search, null, null, null, null, null,
-                0, 25, Sort.EMPLOYEE_CODE, Direction.ASC));
+                new PageRequest(0, 25), Sort.EMPLOYEE_CODE, Direction.ASC));
         assertThatThrownBy(() -> useCase.search(request(Map.of("q", search + "a"))))
                 .isInstanceOfSatisfying(EmployeeValidationException.class,
                         ex -> assertThat(ex.fieldErrors()).containsOnlyKeys("q"));
@@ -75,10 +76,10 @@ class SearchEmployeesTest {
                 "page", "2147483647", "size", "100", "sort", "annualAmount", "direction", "DESC")));
 
         var criteria = new EmployeeSearchCriteria(null, "IN", "ENG", "INR",
-                9_999_999_999_999_999L, 9_999_999_999_999_999L, Integer.MAX_VALUE, 100,
+                9_999_999_999_999_999L, 9_999_999_999_999_999L, new PageRequest(Integer.MAX_VALUE, 100),
                 Sort.ANNUAL_AMOUNT, Direction.DESC);
         verify(employees).search(criteria);
-        assertThat(criteria.offset()).isEqualTo(214_748_364_700L);
+        assertThat(criteria.pagination().offset()).isEqualTo(214_748_364_700L);
     }
 
     @ParameterizedTest
@@ -120,17 +121,17 @@ class SearchEmployeesTest {
 
     @Test
     void calculatesPageMetadataWithoutIntegerOverflow() {
-        var first = new EmployeeSearchPage(List.of(), 0, 25, 51);
+        var first = new PageResult<>(List.of(), new PageRequest(0, 25), 51);
         assertThat(first.totalPages()).isEqualTo(3);
         assertThat(first.hasNext()).isTrue();
         assertThat(first.hasPrevious()).isFalse();
-        var last = new EmployeeSearchPage(List.of(), 2, 25, 51);
+        var last = new PageResult<>(List.of(), new PageRequest(2, 25), 51);
         assertThat(last.hasNext()).isFalse();
         assertThat(last.hasPrevious()).isTrue();
-        var largest = new EmployeeSearchPage(List.of(), Integer.MAX_VALUE, 1, Long.MAX_VALUE);
+        var largest = new PageResult<>(List.of(), new PageRequest(Integer.MAX_VALUE, 1), Long.MAX_VALUE);
         assertThat(largest.totalPages()).isEqualTo(Long.MAX_VALUE);
         assertThat(largest.hasNext()).isTrue();
-        assertThat(new EmployeeSearchPage(List.of(), 0, 100, Long.MAX_VALUE).totalPages())
+        assertThat(new PageResult<>(List.of(), new PageRequest(0, 100), Long.MAX_VALUE).totalPages())
                 .isEqualTo(92_233_720_368_547_759L);
     }
 

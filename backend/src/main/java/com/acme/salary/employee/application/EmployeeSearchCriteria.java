@@ -9,14 +9,9 @@ public record EmployeeSearchCriteria(
         String currency,
         Long minSalaryMinor,
         Long maxSalaryMinor,
-        int page,
-        int size,
+        PageRequest pagination,
         Sort sort,
         Direction direction) {
-
-    public long offset() {
-        return (long) page * size;
-    }
 
     public enum Sort {
         EMPLOYEE_CODE("employeeCode"),

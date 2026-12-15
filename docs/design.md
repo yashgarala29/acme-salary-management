@@ -49,15 +49,19 @@ A class can implement multiple small ports. Introduce an interface where a calle
 |---|---|
 | department | code TEXT PK (up to 24 characters), label TEXT unique (up to 80 characters). Initial catalog ENG, OPS, SALES. |
 | employee | id TEXT PK (canonical UUID); employee_code TEXT unique (up to 20 characters); display_name TEXT (up to 100 characters); country_code TEXT (2 characters); department_code TEXT FK; currency TEXT (3 characters); annual_cents INTEGER; version INTEGER; updated_at TEXT (UTC ISO-8601). All required. |
-| salary_change | employee_id TEXT FK, version INTEGER, previous_cents INTEGER nullable for registration, new_cents INTEGER, currency TEXT, reason TEXT (up to 240 characters), changed_at TEXT (UTC ISO-8601), changed_by TEXT (up to 100 characters). Composite PK (employee_id, version). |
+| salary_change | employee_id TEXT FK, version INTEGER, previous_salary_minor INTEGER nullable for registration, new_salary_minor INTEGER, currency TEXT, reason TEXT (up to 240 characters), changed_at TEXT (UTC ISO-8601), changed_by TEXT (up to 100 characters). Composite PK (employee_id, version). |
 
-**Money.** Proposed catalog for the demo is INR, USD and GBP, with two decimal places. Accept plain positive decimal strings with up to 14 integer digits and up to two fractional digits. Reject scientific notation, grouping separators, excess scale, zero and negatives. Validate before converting to integer cents. Use STRICT SQLite tables and CHECK constraints to enforce lengths, catalogs and ranges. Use BigDecimal in Java and strings for transport. Return two decimal places. Round only the reported mean, once, to two places using HALF_UP. Use BigInteger for totals because a group of valid salaries can exceed the SQLite 64-bit integer sum range.
+**Money.** Proposed catalog for the demo is INR, USD and GBP, with two decimal places. Accept plain positive decimal strings with up to 14 integer digits and up to two fractional digits. Reject scientific notation, grouping separators, excess scale, zero and negatives. Validate before converting to integer cents. Use STRICT SQLite tables and CHECK constraints to enforce lengths, catalogs and ranges. Use BigDecimal in Java and strings for transport. Return two decimal places. For reporting, round the mean once to two places using HALF_UP. Use BigInteger for totals because a group of valid salaries can exceed the SQLite 64-bit integer sum range.
 
 **Identity.** Generate the UUID on the server. Normalize employee code to trimmed uppercase and require [A-Z0-9-] of length 1–20. Display names are trimmed, nonblank and may repeat. Country codes in the proposed demo catalog are IN, US and GB. Validate country and currency independently so an INR salary in the US remains representable. Currency, country, department and code are fixed after registration in this scope. Return the authoritative catalogs from the API. Enforce the same catalogs and positive amount constraints in the database. A registration starts at version 1 with one history row.
 
 **History.** Save previous and new values, currency, new employee version, UTC instant from the injected Clock, and the authenticated principal. Trim reasons, require 1–240 characters. A registration uses the fixed reason “Starting salary”. Reject a revision with an unchanged numeric amount. Updating a historical row is outside the application contract.
 
-**Access paths.** Primary keys support detail and history. Unique employee_code supports exact identity and the default directory order. The directory uses indexes on (country_code, department_code, employee_code) and (currency, annual_salary_minor, employee_code) for common filter and sort combinations. Queries bind all filter values and treat search characters literally. Leading-wildcard substring search may scan and only folds ASCII case. The proposed history query orders by version descending.
+**Access paths.** Primary keys support detail and history. Unique employee_code supports exact identity and the default directory order. The directory uses indexes on (country_code, department_code, employee_code) and (currency, annual_salary_minor, employee_code) for common filter and sort combinations. Queries bind all filter values and treat search characters literally. Leading-wildcard substring search may scan and only folds ASCII case.
+
+**Reading history.** One read-only Spring transaction verifies the employee exists, counts rows for that UUID, and fetches only the requested SQL page. Version gives a stable, unique order for each employee even when revisions share a timestamp. On SQLite 3.51.3, `EXPLAIN QUERY PLAN` on 30,000 synthetic history rows showed the composite primary-key index serving the employee-scoped count as a covering index and the descending page without a temporary sort. The version order is stable within a response. New revisions between offset-page requests can shift page boundaries.
+
+The history row stores the recorded salaries and audit details. The domain computes the exact signed difference and a two-decimal `HALF_UP` percentage from those stored values. This keeps derived values consistent with their source amounts and avoids duplicating them in storage. Classification uses the exact difference before rounding. The opening row preserves SQL NULL for the prior salary, and both derived fields remain null.
 
 ## 4. Write workflow and consistency
 
@@ -70,7 +74,7 @@ A class can implement multiple small ports. Introduce an interface where a calle
 
 ## 5. REST contract
 
-Base path /api/v1. All business routes require the HR role. Amounts below are JSON strings. Times are UTC ISO-8601 strings. Use zero-based pages, default size 25 and maximum 100. Reject negative pages or invalid sizes with 400. A valid page beyond the end returns an empty items array. List envelopes use items, page, size and totalElements.
+Base path /api/v1. All business routes require the HR role. Amounts below are JSON strings. Times are UTC ISO-8601 strings. Use zero-based pages, default size 25 and maximum 100. Reject negative pages or invalid sizes with 400. A valid page beyond the end returns an empty items array. List envelopes use items, page, size, totalElements, totalPages, hasNext, and hasPrevious.
 
 | Method and path | Input | Success |
 |---|---|---|
@@ -79,7 +83,7 @@ Base path /api/v1. All business routes require the HR role. Amounts below are JS
 | POST /employees | employeeCode, displayName, country, department, currency, annualAmount | 201 EmployeeView, Location points to the new detail endpoint. |
 | GET /employees/{id} | UUID | 200 EmployeeView. |
 | POST /employees/{id}/salary-revisions | annualAmount, reason, expectedVersion (positive integer) | 200 updated EmployeeView. |
-| GET /employees/{id}/salary-history | page, size | 200 paged {version,previousAmount,newAmount,currency,reason,changedAt,changedBy} in descending version order. Missing employee gives 404. |
+| GET /employees/{id}/salary-history | Optional page and size, using directory defaults and limits. | 200 with the directory page envelope and items containing version, previousAmount, newAmount, currency, changeAmount, changePercentage, changeType, reason, changedBy, and changedAt, ordered by descending version. Missing employee gives 404. |
 | GET /reports/pay-summary | Optional country, department | 200 {groups:[…]} with one row per represented currency in currency-code order. Empty match gives an empty array. |
 
 EmployeeView fields are id, employeeCode, displayName, country, department, currency, annualAmount, version, createdAt and updatedAt. Use one error envelope {code,message,fieldErrors}, where fieldErrors maps field names to messages and defaults to an empty object. Use 400 VALIDATION for malformed or invalid inputs, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 EMPLOYEE_NOT_FOUND, 409 DUPLICATE_EMPLOYEE_CODE or 409 STALE_VERSION. Map an unchanged revision to 400 with an annualAmount error. Unexpected failures return 500 INTERNAL_ERROR with a generic message. Keep database exceptions server-side.

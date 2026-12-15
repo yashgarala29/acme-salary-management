@@ -43,7 +43,11 @@ public record AnnualSalary(long minorUnits, String currency) {
     }
 
     public String amount() {
-        return BigDecimal.valueOf(minorUnits, 2).toPlainString();
+        return decimalAmount().toPlainString();
+    }
+
+    BigDecimal decimalAmount() {
+        return BigDecimal.valueOf(minorUnits, 2);
     }
 
     private static void validateMinorUnits(long minorUnits) {

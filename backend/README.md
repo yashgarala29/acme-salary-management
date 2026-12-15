@@ -115,6 +115,61 @@ A stale version returns HTTP 409.
 
 The conditional salary update and the append-only history entry commit together. If a revision commits but its HTTP response is lost, replaying the original request returns 409. The existing salary, version, and history stay as committed. Reload the employee and have HR review the latest details before making another submission.
 
+## Retrieve an employee's salary history
+
+Send an HR bearer token with `GET /api/v1/employees/{id}/salary-history`. The following requests show default and explicit pagination.
+
+```text
+GET /api/v1/employees/f7a1cfe5-cadc-4d6a-84b7-0946f6408e6e/salary-history
+GET /api/v1/employees/f7a1cfe5-cadc-4d6a-84b7-0946f6408e6e/salary-history?page=0&size=10
+GET /api/v1/employees/f7a1cfe5-cadc-4d6a-84b7-0946f6408e6e/salary-history?page=1&size=25
+```
+
+The response orders versions newest first. Page numbers start at 0, the default size is 25, and valid sizes are 1 through 100. Malformed UUIDs or invalid pagination return 400. A missing employee returns 404. A valid page past the end returns 200 with an empty `items` list and the full history totals. The totals include the opening salary, so subtract one to count revisions for an employee with history.
+
+An employee with one revision can receive this HTTP 200 response.
+
+```json
+{
+  "items": [
+    {
+      "version": 2,
+      "previousAmount": "600000.00",
+      "newAmount": "720000.00",
+      "currency": "INR",
+      "changeAmount": "120000.00",
+      "changePercentage": "20.00",
+      "changeType": "INCREASE",
+      "reason": "Annual performance review",
+      "changedBy": "hr2",
+      "changedAt": "2026-12-15T12:15:00Z"
+    },
+    {
+      "version": 1,
+      "previousAmount": null,
+      "newAmount": "600000.00",
+      "currency": "INR",
+      "changeAmount": null,
+      "changePercentage": null,
+      "changeType": "INITIAL",
+      "reason": "Starting salary",
+      "changedBy": "hr1",
+      "changedAt": "2026-12-15T12:00:00Z"
+    }
+  ],
+  "page": 0,
+  "size": 25,
+  "totalElements": 2,
+  "totalPages": 1,
+  "hasNext": false,
+  "hasPrevious": false
+}
+```
+
+`changeAmount` is the exact difference `newAmount - previousAmount`. The percentage is `(changeAmount × 100) / previousAmount`, rounded to two decimals with `HALF_UP`. Amounts and percentages are decimal strings. The change type follows the sign of the exact difference, so a small decrease can have a percentage of `"0.00"` and still be a `DECREASE`. The opening salary has type `INITIAL` and no previous amount or delta.
+
+The count and rows in a response use one read transaction. A new revision between requests can shift rows across offset pages. Restart from page 0 to see the latest sequence.
+
 ## Search the employee directory
 
 `GET /api/v1/employees` requires an HR bearer token. Supplied filters are combined with AND.

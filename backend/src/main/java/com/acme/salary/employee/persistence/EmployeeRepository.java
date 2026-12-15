@@ -47,6 +47,14 @@ public class EmployeeRepository {
                 .optional();
     }
 
+    public boolean existsById(UUID id) {
+        return jdbc.sql("SELECT 1 FROM employee WHERE id = :id")
+                .param("id", id.toString())
+                .query(Integer.class)
+                .optional()
+                .isPresent();
+    }
+
     public boolean updateSalaryIfVersionMatches(Employee revised, int expectedVersion) {
         return jdbc.sql("""
                         UPDATE employee

@@ -15,8 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SearchEmployees {
 
-    private static final int DEFAULT_SIZE = 25;
-    private static final int MAX_SIZE = 100;
     private static final int MAX_QUERY_LENGTH = 100;
 
     private final EmployeeSearchRepository employees;
@@ -28,7 +26,7 @@ public class SearchEmployees {
     }
 
     @Transactional(readOnly = true)
-    public EmployeeSearchPage search(Request request) {
+    public PageResult<Employee> search(Request request) {
         var errors = new LinkedHashMap<String, String>();
         String query = normalizeQuery(request.q(), errors);
         if (request.country() != null && !Employee.supportsCountry(request.country())) {
@@ -47,8 +45,7 @@ public class SearchEmployees {
             errors.put("maxSalary", "Maximum salary must be at least the minimum salary");
         }
 
-        int page = parseInteger(request.page(), "page", 0, 0, Integer.MAX_VALUE, errors);
-        int size = parseInteger(request.size(), "size", DEFAULT_SIZE, 1, MAX_SIZE, errors);
+        PageRequest pagination = PageRequest.parse(request.page(), request.size(), errors);
         Sort sort = request.sort() == null ? Sort.EMPLOYEE_CODE : Sort.fromApiName(request.sort());
         if (sort == null) {
             errors.put("sort", "Unsupported employee sort field");
@@ -65,7 +62,7 @@ public class SearchEmployees {
         }
 
         var criteria = new EmployeeSearchCriteria(query, request.country(), request.department(), request.currency(),
-                minimum, maximum, page, size, sort, direction);
+                minimum, maximum, pagination, sort, direction);
         return employees.search(criteria);
     }
 
@@ -90,23 +87,6 @@ public class SearchEmployees {
             errors.put(field, ex.getMessage());
             return null;
         }
-    }
-
-    private static int parseInteger(
-            String value, String field, int defaultValue, int minimum, int maximum, Map<String, String> errors) {
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            int result = Integer.parseInt(value);
-            if (result >= minimum && result <= maximum) {
-                return result;
-            }
-        } catch (NumberFormatException ignored) {
-            // Report format and range failures in the same field.
-        }
-        errors.put(field, "Enter an integer between " + minimum + " and " + maximum);
-        return defaultValue;
     }
 
     private static Direction parseDirection(String value, Map<String, String> errors) {

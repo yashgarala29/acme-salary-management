@@ -7,7 +7,8 @@ import java.util.Map;
 
 import com.acme.salary.employee.application.EmployeeSearchCriteria;
 import com.acme.salary.employee.application.EmployeeSearchCriteria.Sort;
-import com.acme.salary.employee.application.EmployeeSearchPage;
+import com.acme.salary.employee.application.PageResult;
+import com.acme.salary.employee.domain.Employee;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -20,7 +21,7 @@ public class EmployeeSearchRepository {
         this.jdbc = jdbc;
     }
 
-    public EmployeeSearchPage search(EmployeeSearchCriteria criteria) {
+    public PageResult<Employee> search(EmployeeSearchCriteria criteria) {
         var conditions = new ArrayList<String>();
         var parameters = new HashMap<String, Object>();
         if (criteria.search() != null) {
@@ -37,17 +38,18 @@ public class EmployeeSearchRepository {
                 ? " FROM employee"
                 : " FROM employee WHERE " + String.join(" AND ", conditions);
         long total = jdbc.sql("SELECT COUNT(*)" + from).params(parameters).query(Long.class).single();
-        if (criteria.offset() >= total) {
-            return new EmployeeSearchPage(List.of(), criteria.page(), criteria.size(), total);
+        var pagination = criteria.pagination();
+        if (pagination.offset() >= total) {
+            return new PageResult<>(List.of(), pagination, total);
         }
         var items = jdbc.sql("SELECT " + EmployeeRowMapper.COLUMNS + from
                         + orderBy(criteria) + " LIMIT :limit OFFSET :offset")
                 .params(parameters)
-                .param("limit", criteria.size())
-                .param("offset", criteria.offset())
+                .param("limit", pagination.size())
+                .param("offset", pagination.offset())
                 .query(EmployeeRowMapper.INSTANCE)
                 .list();
-        return new EmployeeSearchPage(items, criteria.page(), criteria.size(), total);
+        return new PageResult<>(items, pagination, total);
     }
 
     private static void addFilter(
