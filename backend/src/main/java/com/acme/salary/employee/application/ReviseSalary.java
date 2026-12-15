@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
+import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
 import com.acme.salary.employee.persistence.EmployeeRepository;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.springframework.stereotype.Service;
@@ -17,12 +18,14 @@ public class ReviseSalary {
 
     private static final int MAX_REASON_LENGTH = 240;
 
-    private final EmployeeRepository employees;
+    private final EmployeeJdbcWrites employees;
+    private final EmployeeRepository lookups;
     private final SalaryHistoryRepository history;
     private final Clock clock;
 
-    public ReviseSalary(EmployeeRepository employees, SalaryHistoryRepository history, Clock clock) {
+    public ReviseSalary(EmployeeJdbcWrites employees, EmployeeRepository lookups, SalaryHistoryRepository history, Clock clock) {
         this.employees = employees;
+        this.lookups = lookups;
         this.history = history;
         this.clock = clock;
     }
@@ -30,7 +33,7 @@ public class ReviseSalary {
     @Transactional
     public Employee revise(Command command, String actor) {
         String reason = validateAndTrimReason(command);
-        Employee current = employees.findById(command.employeeId()).orElseThrow(EmployeeNotFoundException::new);
+        Employee current = lookups.findById(command.employeeId()).map(com.acme.salary.employee.persistence.EmployeeEntity::toDomain).orElseThrow(EmployeeNotFoundException::new);
         if (current.version() != command.expectedVersion()) {
             throw new StaleEmployeeVersionException();
         }

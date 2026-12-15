@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.DepartmentRepository;
-import com.acme.salary.employee.persistence.EmployeeRepository;
+import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,13 +20,13 @@ public class RegisterEmployee {
 
     private static final Pattern EMPLOYEE_CODE = Pattern.compile("[A-Z0-9-]{1,20}");
 
-    private final EmployeeRepository employees;
+    private final EmployeeJdbcWrites employees;
     private final DepartmentRepository departments;
     private final SalaryHistoryRepository history;
     private final Clock clock;
 
     public RegisterEmployee(
-            EmployeeRepository employees, DepartmentRepository departments,
+            EmployeeJdbcWrites employees, DepartmentRepository departments,
             SalaryHistoryRepository history, Clock clock) {
         this.employees = employees;
         this.departments = departments;

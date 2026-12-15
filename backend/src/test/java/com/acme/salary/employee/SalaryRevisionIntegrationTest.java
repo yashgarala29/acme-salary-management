@@ -20,6 +20,7 @@ import com.acme.salary.configuration.security.JwtProperties;
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.EmployeeRepository;
+import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.RepetitionInfo;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,9 @@ class SalaryRevisionIntegrationTest {
 
     @Autowired
     private EmployeeRepository employees;
+
+    @Autowired
+    private EmployeeJdbcWrites writes;
 
     @Autowired
     private AccessTokenIssuer tokens;
@@ -136,13 +140,13 @@ class SalaryRevisionIntegrationTest {
     @Test
     void jdbcConditionalUpdateItselfRejectsAStaleVersion() throws Exception {
         String id = employeeId(register("REV-PREDICATE"));
-        Employee original = employees.findById(UUID.fromString(id)).orElseThrow();
+        Employee original = employees.findById(UUID.fromString(id)).orElseThrow().toDomain();
         var revised = success(send(revision(id, hrToken(HR_ONE), payload("720000", "First review", 1))));
         var staleWrite = new Employee(original.id(), original.employeeCode(), original.displayName(),
                 original.country(), original.department(), AnnualSalary.parse("800000", original.salary().currency()),
                 2, original.createdAt(), original.updatedAt());
 
-        assertThat(employees.updateSalaryIfVersionMatches(staleWrite, 1)).isFalse();
+        assertThat(writes.updateSalaryIfVersionMatches(staleWrite, 1)).isFalse();
         assertThat(detail(id)).isEqualTo(revised);
         assertThat(history(id)).hasSize(2);
     }

@@ -16,6 +16,6 @@ public class GetEmployee {
     }
 
     public Employee get(UUID id) {
-        return employees.findById(id).orElseThrow(EmployeeNotFoundException::new);
+        return employees.findById(id).map(com.acme.salary.employee.persistence.EmployeeEntity::toDomain).orElseThrow(EmployeeNotFoundException::new);
     }
 }

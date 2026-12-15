@@ -7,7 +7,7 @@ import java.time.ZoneOffset;
 import com.acme.salary.employee.application.RegisterEmployee.Registration;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.DepartmentRepository;
-import com.acme.salary.employee.persistence.EmployeeRepository;
+import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 class RegisterEmployeeTest {
 
     private static final Instant NOW = Instant.parse("2026-01-02T03:04:05Z");
-    private final EmployeeRepository employees = mock(EmployeeRepository.class);
+    private final EmployeeJdbcWrites employees = mock(EmployeeJdbcWrites.class);
     private final DepartmentRepository departments = mock(DepartmentRepository.class);
     private final SalaryHistoryRepository history = mock(SalaryHistoryRepository.class);
     private final RegisterEmployee useCase =

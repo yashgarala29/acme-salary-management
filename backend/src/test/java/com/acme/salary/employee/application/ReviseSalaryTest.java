@@ -10,6 +10,8 @@ import com.acme.salary.employee.application.ReviseSalary.Command;
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.EmployeeRepository;
+import com.acme.salary.employee.persistence.EmployeeEntity;
+import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,9 +42,10 @@ class ReviseSalaryTest {
     private static final Employee CURRENT = new Employee(ID, "EMP-00001", "Yash Garala", "IN", "ENG",
             AnnualSalary.parse("600000", "GBP"), 4, CREATED_AT, CREATED_AT);
 
-    private final EmployeeRepository employees = mock(EmployeeRepository.class);
+    private final EmployeeJdbcWrites employees = mock(EmployeeJdbcWrites.class);
+    private final EmployeeRepository lookups = mock(EmployeeRepository.class);
     private final SalaryHistoryRepository history = mock(SalaryHistoryRepository.class);
-    private final ReviseSalary useCase = new ReviseSalary(employees, history, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ReviseSalary useCase = new ReviseSalary(employees, lookups, history, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @ParameterizedTest
     @CsvSource({
@@ -52,15 +55,15 @@ class ReviseSalaryTest {
             "99999999999999.99, 9999999999999999"
     })
     void writesExactRevisionAndHistoryUsingTheCurrentCurrencyAndOneTimestamp(String amount, long minorUnits) {
-        when(employees.findById(ID)).thenReturn(Optional.of(CURRENT));
+        when(lookups.findById(ID)).thenReturn(Optional.of(new EmployeeEntity(CURRENT)));
         when(employees.updateSalaryIfVersionMatches(any(Employee.class), eq(4))).thenReturn(true);
 
         Employee result = revise(amount, "  \t\u00a0" + REASON + " \n", 4);
 
         assertThat(result).isEqualTo(new Employee(ID, CURRENT.employeeCode(), CURRENT.displayName(), CURRENT.country(),
                 CURRENT.department(), AnnualSalary.fromMinorUnits(minorUnits, "GBP"), 5, CREATED_AT, NOW));
-        var order = inOrder(employees, history);
-        order.verify(employees).findById(ID);
+        var order = inOrder(lookups, employees, history);
+        order.verify(lookups).findById(ID);
         order.verify(employees).updateSalaryIfVersionMatches(result, 4);
         order.verify(history).insertRevision(result, CURRENT.salary(), ACTOR, REASON);
         order.verifyNoMoreInteractions();
@@ -70,14 +73,14 @@ class ReviseSalaryTest {
     @NullSource
     @ValueSource(strings = {"0", "-1.00", "1.001", "600000.00", "600000"})
     void rejectsInvalidOrNumericallyUnchangedPayBeforeWriting(String amount) {
-        when(employees.findById(ID)).thenReturn(Optional.of(CURRENT));
+        when(lookups.findById(ID)).thenReturn(Optional.of(new EmployeeEntity(CURRENT)));
 
         assertThatThrownBy(() -> revise(amount, REASON, 4))
                 .isInstanceOfSatisfying(EmployeeValidationException.class,
                         ex -> assertThat(ex.fieldErrors()).containsOnlyKeys("annualAmount"));
-        var order = inOrder(employees);
-        order.verify(employees).findById(ID);
-        verifyNoMoreInteractions(employees);
+        var order = inOrder(lookups);
+        order.verify(lookups).findById(ID);
+        verifyNoMoreInteractions(lookups, employees);
         verifyNoInteractions(history);
     }
 
@@ -96,7 +99,7 @@ class ReviseSalaryTest {
     @Test
     void acceptsAReasonWithExactlyTwoHundredFortyUnicodeCodePoints() {
         String reason = "𠮷".repeat(240);
-        when(employees.findById(ID)).thenReturn(Optional.of(CURRENT));
+        when(lookups.findById(ID)).thenReturn(Optional.of(new EmployeeEntity(CURRENT)));
         when(employees.updateSalaryIfVersionMatches(any(Employee.class), eq(4))).thenReturn(true);
 
         Employee updated = revise("720000", reason, 4);
@@ -111,12 +114,12 @@ class ReviseSalaryTest {
         assertThatThrownBy(() -> revise("720000", REASON, version))
                 .isInstanceOfSatisfying(EmployeeValidationException.class,
                         ex -> assertThat(ex.fieldErrors()).containsOnlyKeys("expectedVersion"));
-        verifyNoInteractions(employees, history);
+        verifyNoInteractions(lookups, employees, history);
     }
 
     @Test
     void reportsMissingEmployee() {
-        when(employees.findById(ID)).thenReturn(Optional.empty());
+        when(lookups.findById(ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> revise("720000", REASON, 4)).isInstanceOf(EmployeeNotFoundException.class);
         verifyNoInteractions(history);
@@ -125,18 +128,18 @@ class ReviseSalaryTest {
     @ParameterizedTest
     @ValueSource(strings = {"600000.00", "720000.00"})
     void rejectsStaleVersionBeforeComparingAmounts(String amount) {
-        when(employees.findById(ID)).thenReturn(Optional.of(CURRENT));
+        when(lookups.findById(ID)).thenReturn(Optional.of(new EmployeeEntity(CURRENT)));
 
         assertThatThrownBy(() -> revise(amount, REASON, 3)).isInstanceOf(StaleEmployeeVersionException.class);
-        var order = inOrder(employees);
-        order.verify(employees).findById(ID);
-        verifyNoMoreInteractions(employees);
+        var order = inOrder(lookups);
+        order.verify(lookups).findById(ID);
+        verifyNoMoreInteractions(lookups, employees);
         verifyNoInteractions(history);
     }
 
     @Test
     void mapsZeroUpdatedRowsToAConflictWithoutWritingHistory() {
-        when(employees.findById(ID)).thenReturn(Optional.of(CURRENT));
+        when(lookups.findById(ID)).thenReturn(Optional.of(new EmployeeEntity(CURRENT)));
         when(employees.updateSalaryIfVersionMatches(any(Employee.class), eq(4))).thenReturn(false);
 
         assertThatThrownBy(() -> revise("720000", REASON, 4)).isInstanceOf(StaleEmployeeVersionException.class);
@@ -146,7 +149,7 @@ class ReviseSalaryTest {
     @Test
     void propagatesDatabaseFailureWithoutWritingHistoryOrReportingAConflict() {
         var unavailable = new DataAccessResourceFailureException("database unavailable");
-        when(employees.findById(ID)).thenReturn(Optional.of(CURRENT));
+        when(lookups.findById(ID)).thenReturn(Optional.of(new EmployeeEntity(CURRENT)));
         when(employees.updateSalaryIfVersionMatches(any(Employee.class), eq(4))).thenThrow(unavailable);
 
         assertThatThrownBy(() -> revise("720000", REASON, 4)).isSameAs(unavailable);
@@ -161,6 +164,6 @@ class ReviseSalaryTest {
         assertThatThrownBy(() -> revise("720000", reason, 4))
                 .isInstanceOfSatisfying(EmployeeValidationException.class,
                         ex -> assertThat(ex.fieldErrors()).containsOnlyKeys("reason"));
-        verifyNoInteractions(employees, history);
+        verifyNoInteractions(lookups, employees, history);
     }
 }
