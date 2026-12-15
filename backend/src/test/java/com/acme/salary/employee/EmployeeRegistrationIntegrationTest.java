@@ -60,9 +60,9 @@ class EmployeeRegistrationIntegrationTest {
     private final HttpClient http = HttpClient.newHttpClient();
 
     @Test
-    void appliesVersionTwoAndSeedsTheDepartmentCatalog() {
+    void appliesEmployeeMigrationsAndSeedsTheDepartmentCatalog() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE version IS NOT NULL",
-                String.class)).containsExactlyInAnyOrder("1", "2");
+                String.class)).containsExactlyInAnyOrder("1", "2", "3");
         assertThat(jdbc.queryForList("SELECT code || ':' || name FROM department ORDER BY code", String.class))
                 .containsExactly("ENG:Engineering", "OPS:Operations", "SALES:Sales");
         assertThat(jdbc.queryForObject("""

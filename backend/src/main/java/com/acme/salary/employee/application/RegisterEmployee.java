@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -19,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RegisterEmployee {
 
-    private static final Set<String> SUPPORTED_COUNTRIES = Set.of("IN", "US", "GB");
     private static final Pattern EMPLOYEE_CODE = Pattern.compile("[A-Z0-9-]{1,20}");
 
     private final EmployeeRepository employees;
@@ -49,7 +47,7 @@ public class RegisterEmployee {
                 || displayName.indexOf(0) >= 0) {
             errors.put("displayName", "Enter a name of 1 to 100 characters");
         }
-        if (request.country() == null || !SUPPORTED_COUNTRIES.contains(request.country())) {
+        if (!Employee.supportsCountry(request.country())) {
             errors.put("country", "Country must be IN, US, or GB");
         }
         if (request.department() == null || request.department().isBlank()

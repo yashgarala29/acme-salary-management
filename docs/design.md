@@ -57,7 +57,7 @@ A class can implement multiple small ports. Introduce an interface where a calle
 
 **History.** Save previous and new values, currency, new employee version, UTC instant from the injected Clock, and the authenticated principal. Trim reasons, require 1–240 characters. A registration uses the fixed reason “Starting salary”. Reject a revision with an unchanged numeric amount. Updating a historical row is outside the application contract.
 
-**Access paths.** Primary keys support detail and history. Unique employee_code supports exact identity and a stable list order. Start with an index on (country_code, department_code). Test list and report SQL on the seeded dataset before adding additional indexes. Queries bind all values, treat search characters literally and order history by version descending. At this scale a measured scan for case-insensitive substring search is acceptable.
+**Access paths.** Primary keys support detail and history. Unique employee_code supports exact identity and the default directory order. The directory uses indexes on (country_code, department_code, employee_code) and (currency, annual_salary_minor, employee_code) for common filter and sort combinations. Queries bind all filter values and treat search characters literally. Leading-wildcard substring search may scan and only folds ASCII case. The proposed history query orders by version descending.
 
 ## 4. Write workflow and consistency
 
@@ -75,14 +75,14 @@ Base path /api/v1. All business routes require the HR role. Amounts below are JS
 | Method and path | Input | Success |
 |---|---|---|
 | GET /catalogs | None | 200 with countries, currencies and departments, each an array of {code,label}. |
-| GET /employees | Optional q (trimmed, max 100, case-insensitive literal substring of name or code), country, department, page, size. Combine supplied filters with AND. | 200 paged EmployeeView, ordered by employeeCode ascending. |
+| GET /employees | Optional q (trimmed, max 100, literal substring of name or code with ASCII case folding), country, department, currency, minSalary, maxSalary, page, size, sort, direction. Combine supplied filters with AND. Salary bounds and salary sorting require currency. | 200 paged EmployeeView with totalPages, hasNext, and hasPrevious, ordered by employeeCode ascending by default. |
 | POST /employees | employeeCode, displayName, country, department, currency, annualAmount | 201 EmployeeView, Location points to the new detail endpoint. |
 | GET /employees/{id} | UUID | 200 EmployeeView. |
 | POST /employees/{id}/salary-revisions | annualAmount, reason, expectedVersion (positive integer) | 200 updated EmployeeView. |
 | GET /employees/{id}/salary-history | page, size | 200 paged {version,previousAmount,newAmount,currency,reason,changedAt,changedBy} in descending version order. Missing employee gives 404. |
 | GET /reports/pay-summary | Optional country, department | 200 {groups:[…]} with one row per represented currency in currency-code order. Empty match gives an empty array. |
 
-EmployeeView fields are id, employeeCode, displayName, country, department, currency, annualAmount, version and updatedAt. Use one error envelope {code,message,fieldErrors}, where fieldErrors maps field names to messages and defaults to an empty object. Use 400 VALIDATION for malformed or invalid inputs, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 EMPLOYEE_NOT_FOUND, 409 DUPLICATE_EMPLOYEE_CODE or 409 STALE_VERSION. Map an unchanged revision to 400 with an annualAmount error. Unexpected failures return 500 INTERNAL_ERROR with a generic message. Keep database exceptions server-side.
+EmployeeView fields are id, employeeCode, displayName, country, department, currency, annualAmount, version, createdAt and updatedAt. Use one error envelope {code,message,fieldErrors}, where fieldErrors maps field names to messages and defaults to an empty object. Use 400 VALIDATION for malformed or invalid inputs, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 EMPLOYEE_NOT_FOUND, 409 DUPLICATE_EMPLOYEE_CODE or 409 STALE_VERSION. Map an unchanged revision to 400 with an annualAmount error. Unexpected failures return 500 INTERNAL_ERROR with a generic message. Keep database exceptions server-side.
 
 **Sample revision request** for an employee currently at version 1 with INR 600000.00
 

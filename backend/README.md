@@ -72,4 +72,53 @@ Send annual pay as a positive decimal string with up to 14 integer digits and tw
 
 Employee creation and its opening salary history entry commit in one transaction so an employee never starts without a salary audit record. The entry records the authenticated HR username, the reason “Starting salary,” and the employee's UTC creation timestamp. A duplicate normalized code returns 409 even when requests arrive concurrently.
 
+## Search the employee directory
+
+`GET /api/v1/employees` requires an HR bearer token. Supplied filters are combined with AND.
+
+| Parameters | Behavior |
+|---|---|
+| `q` | Literal substring of employee code or display name. Surrounding whitespace is stripped, blank text is ignored, and the remaining search is limited to 100 characters. SQLite folds ASCII case and matches non-ASCII characters as written. Encode reserved URL characters, for example `q=%25` for a literal percent sign. |
+| `country`, `department`, `currency` | Exact catalog codes. |
+| `minSalary`, `maxSalary` | Inclusive bounds using the same decimal format and precision as registration. Provide `currency` with either bound. |
+| `page`, `size` | Zero-based page, default 0. Size defaults to 25 and may be 1–100. A valid page beyond the last result returns an empty `items` array and retains the filtered totals. `hasPrevious` indicates that the requested page is above 0. |
+| `sort`, `direction` | Sort by `employeeCode`, `displayName`, `country`, `department`, `annualAmount`, `createdAt`, or `updatedAt`. The default is `employeeCode ASC`. Direction accepts `ASC` or `DESC`. Ties use employee code in the same direction. Sorting by `annualAmount` requires `currency`. |
+
+```http
+GET /api/v1/employees?q=garala&page=0&size=25
+GET /api/v1/employees?country=IN&department=ENG
+GET /api/v1/employees?currency=INR&minSalary=500000&maxSalary=1500000&sort=annualAmount&direction=DESC
+```
+
+Example HTTP 200 body for a single matching employee.
+
+```json
+{
+  "items": [{
+    "id": "f7a1cfe5-cadc-4d6a-84b7-0946f6408e6e",
+    "employeeCode": "EMP-00001",
+    "displayName": "Yash Garala",
+    "country": "IN",
+    "department": "ENG",
+    "currency": "INR",
+    "annualAmount": "1200000.00",
+    "version": 1,
+    "createdAt": "2026-12-15T12:00:00Z",
+    "updatedAt": "2026-12-15T12:00:00Z"
+  }],
+  "page": 0,
+  "size": 25,
+  "totalElements": 1,
+  "totalPages": 1,
+  "hasNext": false,
+  "hasPrevious": false
+}
+```
+
+Invalid inputs return HTTP 400 with `VALIDATION` and field-specific messages. Each request uses one SQLite transaction for its count and page. A supplied department also gets a catalog check. The shared SQLite configuration begins transactions in IMMEDIATE mode, which can make concurrent directory reads and writes wait on one another. Pages from separate requests reflect the data at the time of each request, so intervening changes can shift offset-based results.
+
+### Directory indexes
+
+An `EXPLAIN QUERY PLAN` comparison used SQLite 3.51.3 on 10,000 in-memory synthetic rows after `ANALYZE`. The default directory uses the existing unique employee-code index. With Flyway V3, the combined country/department query uses `employee_country_department_code_idx`, and the currency/range query ordered by salary descending uses `employee_currency_salary_code_idx` without a temporary sort. Both filtered counts use covering indexes. In this fixture, country-only filtering used the country index prefix and a temporary sort for employee-code order. A leading-wildcard substring search still scans.
+
 See the [development plan](../docs/development-plan.md) for the remaining backend slices and product questions.

@@ -8,9 +8,11 @@ import java.util.UUID;
 import com.acme.salary.employee.application.EmployeeValidationException;
 import com.acme.salary.employee.application.GetEmployee;
 import com.acme.salary.employee.application.RegisterEmployee;
+import com.acme.salary.employee.application.SearchEmployees;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,10 +25,17 @@ class EmployeeController {
 
     private final RegisterEmployee registerEmployee;
     private final GetEmployee getEmployee;
+    private final SearchEmployees searchEmployees;
 
-    EmployeeController(RegisterEmployee registerEmployee, GetEmployee getEmployee) {
+    EmployeeController(RegisterEmployee registerEmployee, GetEmployee getEmployee, SearchEmployees searchEmployees) {
         this.registerEmployee = registerEmployee;
         this.getEmployee = getEmployee;
+        this.searchEmployees = searchEmployees;
+    }
+
+    @GetMapping
+    EmployeePageResponse search(@ModelAttribute SearchEmployees.Request request) {
+        return EmployeePageResponse.from(searchEmployees.search(request));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
