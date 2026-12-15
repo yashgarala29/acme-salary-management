@@ -9,6 +9,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Version;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -54,6 +55,20 @@ public class EmployeeEntity {
         version = employee.version();
         createdAt = employee.createdAt().toString();
         updatedAt = employee.updatedAt().toString();
+    }
+
+    public static EmployeeEntity forRegistration(Employee employee) {
+        if (employee.version() != 1) {
+            throw new IllegalArgumentException("New employees must start at version 1");
+        }
+        var entity = new EmployeeEntity(employee);
+        entity.version = null;
+        return entity;
+    }
+
+    @PrePersist
+    private void initializeVersion() {
+        version = 1;
     }
 
     public Employee toDomain() {

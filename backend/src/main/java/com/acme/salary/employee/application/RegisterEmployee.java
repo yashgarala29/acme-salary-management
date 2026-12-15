@@ -1,5 +1,6 @@
 package com.acme.salary.employee.application;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -10,7 +11,9 @@ import java.util.regex.Pattern;
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.DepartmentRepository;
-import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
+import com.acme.salary.employee.persistence.EmployeeEntity;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,15 +23,15 @@ public class RegisterEmployee {
 
     private static final Pattern EMPLOYEE_CODE = Pattern.compile("[A-Z0-9-]{1,20}");
 
-    private final EmployeeJdbcWrites employees;
+    private final EntityManager entityManager;
     private final DepartmentRepository departments;
     private final SalaryHistoryRepository history;
     private final Clock clock;
 
     public RegisterEmployee(
-            EmployeeJdbcWrites employees, DepartmentRepository departments,
+            EntityManager entityManager, DepartmentRepository departments,
             SalaryHistoryRepository history, Clock clock) {
-        this.employees = employees;
+        this.entityManager = entityManager;
         this.departments = departments;
         this.history = history;
         this.clock = clock;
@@ -72,11 +75,29 @@ public class RegisterEmployee {
         var salary = AnnualSalary.fromMinorUnits(salaryMinorUnits, request.currency());
         var employee = new Employee(UUID.randomUUID(), employeeCode, displayName, request.country(),
                 request.department(), salary, 1, now, now);
-        if (!employees.insert(employee)) {
-            throw new DuplicateEmployeeCodeException();
+        try {
+            entityManager.persist(EmployeeEntity.forRegistration(employee));
+            entityManager.flush();
+        } catch (PersistenceException ex) {
+            if (isDuplicateEmployeeCode(ex)) {
+                throw new DuplicateEmployeeCodeException();
+            }
+            throw ex;
         }
         history.insertOpeningSalary(employee, actor, "Starting salary");
         return employee;
+    }
+
+    private static boolean isDuplicateEmployeeCode(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql
+                    && (sql.getErrorCode() == 19 || sql.getErrorCode() == 2067)
+                    && sql.getMessage() != null
+                    && sql.getMessage().endsWith("(UNIQUE constraint failed: employee.employee_code)")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String strip(String field) {

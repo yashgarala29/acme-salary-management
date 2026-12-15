@@ -8,6 +8,7 @@ import com.acme.salary.employee.application.DuplicateEmployeeCodeException;
 import com.acme.salary.employee.application.EmployeeNotFoundException;
 import com.acme.salary.employee.application.EmployeeValidationException;
 import com.acme.salary.employee.application.StaleEmployeeVersionException;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
@@ -71,7 +72,7 @@ public class ApiExceptionHandler {
                 .body(ApiError.of("STALE_VERSION", ex.getMessage()));
     }
 
-    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    @ExceptionHandler({DataAccessException.class, TransactionException.class, PersistenceException.class})
     ResponseEntity<ApiError> handleDatabaseFailure(Exception ex, HttpServletRequest request) {
         log.error("Database operation failed for {} {} ({})", request.getMethod(),
                 request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE),

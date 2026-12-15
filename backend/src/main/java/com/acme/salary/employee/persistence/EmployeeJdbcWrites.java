@@ -14,30 +14,6 @@ public class EmployeeJdbcWrites {
         this.jdbc = jdbc;
     }
 
-    public boolean insert(Employee employee) {
-        return jdbc.sql("""
-                        INSERT INTO employee (
-                            id, employee_code, display_name, country_code, department_code,
-                            currency, annual_salary_minor, version, created_at, updated_at
-                        ) VALUES (
-                            :id, :code, :name, :country, :department,
-                            :currency, :salary, :version, :createdAt, :updatedAt
-                        )
-                        ON CONFLICT (employee_code) DO NOTHING
-                        """)
-                .param("id", employee.id().toString())
-                .param("code", employee.employeeCode())
-                .param("name", employee.displayName())
-                .param("country", employee.country())
-                .param("department", employee.department())
-                .param("currency", employee.salary().currency())
-                .param("salary", employee.salary().minorUnits())
-                .param("version", employee.version())
-                .param("createdAt", employee.createdAt().toString())
-                .param("updatedAt", employee.updatedAt().toString())
-                .update() == 1;
-    }
-
     public boolean updateSalaryIfVersionMatches(Employee revised, int expectedVersion) {
         return jdbc.sql("""
                         UPDATE employee
@@ -53,4 +29,3 @@ public class EmployeeJdbcWrites {
                 .update() == 1;
     }
 }
-
