@@ -6,7 +6,9 @@ import java.util.UUID;
 
 import com.acme.salary.employee.domain.SalaryChange;
 import com.acme.salary.employee.persistence.EmployeeRepository;
+import com.acme.salary.employee.persistence.SalaryChangeEntity;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,10 +33,17 @@ public class GetSalaryHistory {
         if (!employees.existsById(employeeId)) {
             throw new EmployeeNotFoundException();
         }
-        long total = history.countByEmployeeId(employeeId);
-        List<SalaryChange> items = pagination.offset() < total
-                ? history.findPage(employeeId, pagination)
-                : List.of();
-        return new PageResult<>(items, pagination, total);
+        String rawEmployeeId = employeeId.toString();
+        if (pagination.offset() > Integer.MAX_VALUE) {
+            long total = history.countByEmployeeId(rawEmployeeId);
+            return new PageResult<>(List.of(), pagination, total);
+        }
+        Page<SalaryChangeEntity> result = history.findByEmployeeIdOrderByVersionDesc(
+                rawEmployeeId,
+                org.springframework.data.domain.PageRequest.of(pagination.page(), pagination.size()));
+        List<SalaryChange> items = result.getContent().stream()
+                .map(SalaryChangeEntity::toDomain)
+                .toList();
+        return new PageResult<>(items, pagination, result.getTotalElements());
     }
 }

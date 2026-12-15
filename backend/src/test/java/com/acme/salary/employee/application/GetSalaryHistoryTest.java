@@ -5,12 +5,15 @@ import java.util.List;
 import java.util.UUID;
 
 import com.acme.salary.employee.domain.AnnualSalary;
+import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.domain.SalaryChange;
 import com.acme.salary.employee.persistence.EmployeeRepository;
+import com.acme.salary.employee.persistence.SalaryChangeEntity;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.data.domain.PageImpl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,15 +34,21 @@ class GetSalaryHistoryTest {
 
     @Test
     void countsAndFetchesTheEmployeeHistoryWithDirectoryDefaults() {
-        var opening = new SalaryChange(1, null, AnnualSalary.parse("600000", "INR"),
-                "Starting salary", "hr1", Instant.parse("2026-01-01T00:00:00Z"));
+        var salary = AnnualSalary.parse("600000", "INR");
+        var recordedAt = Instant.parse("2026-01-01T00:00:00Z");
+        var employee = new Employee(EMPLOYEE_ID, "EMP-1", "Employee", "IN", "ENG", salary, 1, recordedAt, recordedAt);
+        var entity = SalaryChangeEntity.opening(employee, "hr1", "Starting salary");
+        var expected = new SalaryChange(1, null, salary, "Starting salary", "hr1", recordedAt);
         var page = new PageRequest(0, 25);
-        when(employees.existsById(EMPLOYEE_ID)).thenReturn(true);
-        when(history.countByEmployeeId(EMPLOYEE_ID)).thenReturn(1L);
-        when(history.findPage(EMPLOYEE_ID, page)).thenReturn(List.of(opening));
+        var springPageable = org.springframework.data.domain.PageRequest.of(0, 25);
 
-        assertThat(useCase.get(EMPLOYEE_ID, null, null)).isEqualTo(new PageResult<>(List.of(opening), page, 1));
-        verify(history).findPage(EMPLOYEE_ID, page);
+        when(employees.existsById(EMPLOYEE_ID)).thenReturn(true);
+        when(history.findByEmployeeIdOrderByVersionDesc(EMPLOYEE_ID.toString(), springPageable))
+                .thenReturn(new PageImpl<>(List.of(entity), springPageable, 1L));
+
+        assertThat(useCase.get(EMPLOYEE_ID, null, null)).isEqualTo(new PageResult<>(List.of(expected), page, 1));
+        verify(history).findByEmployeeIdOrderByVersionDesc(EMPLOYEE_ID.toString(), springPageable);
+        verify(history, never()).countByEmployeeId(any());
     }
 
     @Test
@@ -61,9 +70,9 @@ class GetSalaryHistoryTest {
     }
 
     @Test
-    void retainsTotalsAndSkipsSelectWhenTheOffsetExceedsTheHistory() {
+    void retainsTotalsAndSkipsSelectWhenTheOffsetExceedsIntegerMaxValue() {
         when(employees.existsById(EMPLOYEE_ID)).thenReturn(true);
-        when(history.countByEmployeeId(EMPLOYEE_ID)).thenReturn(30L);
+        when(history.countByEmployeeId(EMPLOYEE_ID.toString())).thenReturn(30L);
 
         var empty = useCase.get(EMPLOYEE_ID, "2147483647", "100");
 
@@ -73,6 +82,26 @@ class GetSalaryHistoryTest {
         assertThat(empty.totalPages()).isEqualTo(1);
         assertThat(empty.hasNext()).isFalse();
         assertThat(empty.hasPrevious()).isTrue();
-        verify(history, never()).findPage(eq(EMPLOYEE_ID), any());
+        verify(history).countByEmployeeId(EMPLOYEE_ID.toString());
+        verify(history, never()).findByEmployeeIdOrderByVersionDesc(eq(EMPLOYEE_ID.toString()), any());
+    }
+
+    @Test
+    void preservesEmptyBeyondEndPageMetadataWithoutDuplicateCount() {
+        var page = new PageRequest(2, 25);
+        var springPageable = org.springframework.data.domain.PageRequest.of(2, 25);
+        when(employees.existsById(EMPLOYEE_ID)).thenReturn(true);
+        when(history.findByEmployeeIdOrderByVersionDesc(EMPLOYEE_ID.toString(), springPageable))
+                .thenReturn(new PageImpl<>(List.of(), springPageable, 30L));
+
+        var empty = useCase.get(EMPLOYEE_ID, "2", "25");
+
+        assertThat(empty.items()).isEmpty();
+        assertThat(empty.request()).isEqualTo(page);
+        assertThat(empty.totalElements()).isEqualTo(30);
+        assertThat(empty.totalPages()).isEqualTo(2);
+        assertThat(empty.hasNext()).isFalse();
+        assertThat(empty.hasPrevious()).isTrue();
+        verify(history, never()).countByEmployeeId(any());
     }
 }

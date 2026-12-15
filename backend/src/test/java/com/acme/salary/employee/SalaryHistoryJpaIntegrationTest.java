@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.acme.salary.employee.application.GetSalaryHistory;
 import com.acme.salary.employee.application.RegisterEmployee;
 import com.acme.salary.employee.application.ReviseSalary;
 import com.acme.salary.employee.domain.AnnualSalary;
@@ -62,6 +63,9 @@ class SalaryHistoryJpaIntegrationTest {
 
     @Autowired
     private ReviseSalary reviseSalary;
+
+    @Autowired
+    private GetSalaryHistory getSalaryHistory;
 
     @Autowired
     private SalaryHistoryRepository history;
@@ -142,6 +146,59 @@ class SalaryHistoryJpaIntegrationTest {
         assertThat(revision.previousSalary().minorUnits()).isEqualTo(5_000_000L);
         assertThat(revision.newSalary().minorUnits()).isEqualTo(9_999_999_999_999_999L);
         assertThat(revision.changedAt()).isEqualTo(Instant.parse(ts));
+    }
+
+    @Test
+    void paginatesInDatabaseWithoutDuplicateCountOrTempSortAndGuardsLargeOffsets() {
+        var employee = registerEmployee.register(new RegisterEmployee.Registration(
+                "HIST-SQL-PAGE", "Paged Employee", "IN", "ENG", "INR", "600000.00"), "hr1");
+        for (int version = 2; version <= 15; version++) {
+            reviseSalary.revise(new ReviseSalary.Command(
+                    employee.id(), Integer.toString(600000 + version), "Review " + version, version - 1), "hr2");
+        }
+
+        capture.statements.clear();
+        var middlePage = getSalaryHistory.get(employee.id(), "1", "5");
+        assertThat(middlePage.items()).hasSize(5);
+        assertThat(middlePage.totalElements()).isEqualTo(15);
+        assertThat(middlePage.totalPages()).isEqualTo(3);
+
+        List<String> pageSelects = capture.statements.stream()
+                .filter(sql -> sql.contains("from salary_change ") && !sql.contains("count("))
+                .toList();
+        List<String> countSelects = capture.statements.stream()
+                .filter(sql -> sql.contains("count(") && sql.contains("from salary_change "))
+                .toList();
+        assertThat(pageSelects).singleElement().satisfies(sql ->
+                assertThat(sql).contains("where ").contains("employee_id=?").contains("order by ")
+                        .contains("version desc").contains("limit ?").contains("offset ?"));
+        assertThat(countSelects).hasSize(1);
+        assertThat(capture.statements.stream().filter(sql -> sql.contains("from employee "))).hasSize(1);
+
+        var plan = jdbc.queryForList(
+                "EXPLAIN QUERY PLAN " + pageSelects.get(0),
+                employee.id().toString(), 5, 5);
+        assertThat(plan).singleElement().satisfies(row -> {
+            String detail = (String) row.get("detail");
+            assertThat(detail).contains("SEARCH").contains("sqlite_autoindex_salary_change_1");
+            assertThat(detail).doesNotContain("TEMP B-TREE");
+        });
+
+        capture.statements.clear();
+        var smallPage = getSalaryHistory.get(employee.id(), "0", "25");
+        assertThat(smallPage.items()).hasSize(15);
+        assertThat(smallPage.totalElements()).isEqualTo(15);
+        assertThat(capture.statements.stream()
+                .filter(sql -> sql.contains("count(") && sql.contains("from salary_change "))).isEmpty();
+
+        capture.statements.clear();
+        var largeOffset = getSalaryHistory.get(employee.id(), "2147483647", "100");
+        assertThat(largeOffset.items()).isEmpty();
+        assertThat(largeOffset.totalElements()).isEqualTo(15);
+        assertThat(capture.statements.stream()
+                .filter(sql -> sql.contains("from salary_change ") && !sql.contains("count("))).isEmpty();
+        assertThat(capture.statements.stream()
+                .filter(sql -> sql.contains("count(") && sql.contains("from salary_change "))).hasSize(1);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
