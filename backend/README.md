@@ -72,6 +72,49 @@ Send annual pay as a positive decimal string with up to 14 integer digits and tw
 
 Employee creation and its opening salary history entry commit in one transaction so an employee never starts without a salary audit record. The entry records the authenticated HR username, the reason “Starting salary,” and the employee's UTC creation timestamp. A duplicate normalized code returns 409 even when requests arrive concurrently.
 
+## Revise an employee's annual salary
+
+`POST /api/v1/employees/{id}/salary-revisions` requires an HR bearer token. Read the employee details first and submit the version from that response as `expectedVersion`.
+
+```json
+{
+  "annualAmount": "720000.00",
+  "reason": "Annual performance review",
+  "expectedVersion": 1
+}
+```
+
+For an employee who earned INR 600000.00, a successful response is HTTP 200 with the updated employee.
+
+```json
+{
+  "id": "f7a1cfe5-cadc-4d6a-84b7-0946f6408e6e",
+  "employeeCode": "EMP-00001",
+  "displayName": "Yash Garala",
+  "country": "IN",
+  "department": "ENG",
+  "currency": "INR",
+  "annualAmount": "720000.00",
+  "version": 2,
+  "createdAt": "2026-12-15T12:00:00Z",
+  "updatedAt": "2026-12-15T12:15:00Z"
+}
+```
+
+The amount must be a positive JSON decimal string with up to 14 integer digits and two fractional digits. It must differ numerically from current pay. Increases and decreases both take effect immediately in the existing currency. The reason must contain 1 to 240 characters after trimming surrounding whitespace. Send the expected version as a positive 32-bit JSON integer. Invalid fields return 400 and an unknown employee returns 404.
+
+A stale version returns HTTP 409.
+
+```json
+{
+  "code": "STALE_VERSION",
+  "message": "This employee was updated by another user. Reload the latest details before saving again.",
+  "fieldErrors": {}
+}
+```
+
+The conditional salary update and the append-only history entry commit together. If a revision commits but its HTTP response is lost, replaying the original request returns 409. The existing salary, version, and history stay as committed. Reload the employee and have HR review the latest details before making another submission.
+
 ## Search the employee directory
 
 `GET /api/v1/employees` requires an HR bearer token. Supplied filters are combined with AND.
