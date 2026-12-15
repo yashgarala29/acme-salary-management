@@ -12,9 +12,9 @@ import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.persistence.DepartmentRepository;
 import com.acme.salary.employee.persistence.EmployeeEntity;
+import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
-import com.acme.salary.employee.persistence.SalaryHistoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

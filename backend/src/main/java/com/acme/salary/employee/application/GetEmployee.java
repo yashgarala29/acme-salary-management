@@ -3,6 +3,7 @@ package com.acme.salary.employee.application;
 import java.util.UUID;
 
 import com.acme.salary.employee.domain.Employee;
+import com.acme.salary.employee.persistence.EmployeeEntity;
 import com.acme.salary.employee.persistence.EmployeeRepository;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +17,6 @@ public class GetEmployee {
     }
 
     public Employee get(UUID id) {
-        return employees.findById(id).map(com.acme.salary.employee.persistence.EmployeeEntity::toDomain).orElseThrow(EmployeeNotFoundException::new);
+        return employees.findById(id).map(EmployeeEntity::toDomain).orElseThrow(EmployeeNotFoundException::new);
     }
 }

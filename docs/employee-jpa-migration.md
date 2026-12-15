@@ -19,3 +19,26 @@ JPA PersistenceException is included in the existing sanitized database error ha
 
 The pending department SQL inspection test now counts department SELECTs specifically because registration also emits an employee INSERT. Its department query and covering-index assertions are retained.
 The first registration verification exposed Hibernate's detached-entity detection for assigned UUIDs with an initialized version. New registration entities now carry a null version until a PrePersist callback initializes version 1 before insertion. The next run passed all database integration tests but found a unit-test reflection overload error, which was corrected. Final clean verify passed 204 tests with zero failures, errors or skips.
+
+## Production code size
+
+Physical lines, including imports and blank lines, compared with 442f0b4. Unchanged domain and JDBC search/history files are excluded. The shared exception handler is included because it gained JPA failure handling.
+
+| File | Before | After |
+|---|---:|---:|
+| EmployeeRepository.java | 72 | 8 |
+| EmployeeEntity.java | 0 | 84 |
+| RegisterEmployee.java | 93 | 114 |
+| ReviseSalary.java | 90 | 99 |
+| GetEmployee.java | 21 | 22 |
+| ApiExceptionHandler.java | 99 | 100 |
+| Total | 375 | 427 |
+## Increment 3
+
+Salary revision loads a managed EmployeeEntity, validates the client's version before comparing salaries, applies the new salary and UTC timestamp, and flushes Hibernate dirty checking. The resulting Hibernate-managed version is then used for the JDBC history entry. Application code never increments revision versions.
+
+Only an ObjectOptimisticLockingFailureException naming the target EmployeeEntity and UUID becomes STALE_VERSION. Other persistence and busy failures retain server-error handling. The explicit flush completes employee ORM work before JDBC history insertion and before transaction completion.
+
+EmployeeJdbcWrites is removed. EmployeeRepository is a Spring Data JpaRepository interface containing no handwritten CRUD SQL. EmployeeRowMapper remains owned by JDBC directory search. SalaryHistoryRepository keeps its JDBC inserts and paginated reads until its separate migration.
+
+The targeted salary verification passed 46 tests, including five concurrent revision repetitions and a forced stale managed version. The final suite also inspects generated SQL for one employee INSERT without a merge SELECT, one employee SELECT and UPDATE for revision, and the Hibernate version predicate. It checks initial version 1, revised version 2, exact maximum salary and identical employee/history timestamps.

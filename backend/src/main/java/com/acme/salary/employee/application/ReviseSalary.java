@@ -7,9 +7,10 @@ import java.util.UUID;
 
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
-import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
+import com.acme.salary.employee.persistence.EmployeeEntity;
 import com.acme.salary.employee.persistence.EmployeeRepository;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,14 +19,12 @@ public class ReviseSalary {
 
     private static final int MAX_REASON_LENGTH = 240;
 
-    private final EmployeeJdbcWrites employees;
-    private final EmployeeRepository lookups;
+    private final EmployeeRepository employees;
     private final SalaryHistoryRepository history;
     private final Clock clock;
 
-    public ReviseSalary(EmployeeJdbcWrites employees, EmployeeRepository lookups, SalaryHistoryRepository history, Clock clock) {
+    public ReviseSalary(EmployeeRepository employees, SalaryHistoryRepository history, Clock clock) {
         this.employees = employees;
-        this.lookups = lookups;
         this.history = history;
         this.clock = clock;
     }
@@ -33,7 +32,8 @@ public class ReviseSalary {
     @Transactional
     public Employee revise(Command command, String actor) {
         String reason = validateAndTrimReason(command);
-        Employee current = lookups.findById(command.employeeId()).map(com.acme.salary.employee.persistence.EmployeeEntity::toDomain).orElseThrow(EmployeeNotFoundException::new);
+        EmployeeEntity entity = employees.findById(command.employeeId()).orElseThrow(EmployeeNotFoundException::new);
+        Employee current = entity.toDomain();
         if (current.version() != command.expectedVersion()) {
             throw new StaleEmployeeVersionException();
         }
@@ -49,11 +49,17 @@ public class ReviseSalary {
             throw new EmployeeValidationException(Map.of("annualAmount", "Annual salary must differ from current pay"));
         }
 
-        var revised = new Employee(current.id(), current.employeeCode(), current.displayName(), current.country(),
-                current.department(), proposed, Math.incrementExact(current.version()), current.createdAt(), clock.instant());
-        if (!employees.updateSalaryIfVersionMatches(revised, command.expectedVersion())) {
-            throw new StaleEmployeeVersionException();
+        entity.reviseSalary(proposed, clock.instant());
+        try {
+            employees.flush();
+        } catch (ObjectOptimisticLockingFailureException ex) {
+            if (EmployeeEntity.class.getName().equals(ex.getPersistentClassName())
+                    && command.employeeId().equals(ex.getIdentifier())) {
+                throw new StaleEmployeeVersionException();
+            }
+            throw ex;
         }
+        Employee revised = entity.toDomain();
         history.insertRevision(revised, previous, actor, reason);
         return revised;
     }

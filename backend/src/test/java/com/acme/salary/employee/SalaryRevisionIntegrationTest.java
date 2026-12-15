@@ -17,10 +17,9 @@ import java.util.concurrent.TimeUnit;
 
 import com.acme.salary.authentication.application.AccessTokenIssuer;
 import com.acme.salary.configuration.security.JwtProperties;
-import com.acme.salary.employee.domain.AnnualSalary;
-import com.acme.salary.employee.domain.Employee;
+import com.acme.salary.employee.application.ReviseSalary;
+import com.acme.salary.employee.application.StaleEmployeeVersionException;
 import com.acme.salary.employee.persistence.EmployeeRepository;
-import com.acme.salary.employee.persistence.EmployeeJdbcWrites;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.RepetitionInfo;
 import org.junit.jupiter.api.Test;
@@ -38,8 +37,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext
@@ -69,7 +71,10 @@ class SalaryRevisionIntegrationTest {
     private EmployeeRepository employees;
 
     @Autowired
-    private EmployeeJdbcWrites writes;
+    private ReviseSalary reviseSalary;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private AccessTokenIssuer tokens;
@@ -138,17 +143,20 @@ class SalaryRevisionIntegrationTest {
     }
 
     @Test
-    void jdbcConditionalUpdateItselfRejectsAStaleVersion() throws Exception {
-        String id = employeeId(register("REV-PREDICATE"));
-        Employee original = employees.findById(UUID.fromString(id)).orElseThrow().toDomain();
-        var revised = success(send(revision(id, hrToken(HR_ONE), payload("720000", "First review", 1))));
-        var staleWrite = new Employee(original.id(), original.employeeCode(), original.displayName(),
-                original.country(), original.department(), AnnualSalary.parse("800000", original.salary().currency()),
-                2, original.createdAt(), original.updatedAt());
-
-        assertThat(writes.updateSalaryIfVersionMatches(staleWrite, 1)).isFalse();
-        assertThat(detail(id)).isEqualTo(revised);
-        assertThat(history(id)).hasSize(2);
+    void hibernateVersionPredicateRejectsAStaleManagedEmployee() throws Exception {
+        var original = register("REV-PREDICATE");
+        UUID id = UUID.fromString(employeeId(original));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            // Simulate a changed row after loading the managed version, on the same SQLite transaction.
+            employees.findById(id).orElseThrow();
+            jdbc.update("UPDATE employee SET version = version + 1 WHERE id = ?", id.toString());
+            assertThatThrownBy(() -> reviseSalary.revise(
+                    new ReviseSalary.Command(id, "800000", "Competing update", 1), HR_ONE))
+                    .isInstanceOf(StaleEmployeeVersionException.class);
+            status.setRollbackOnly();
+        });
+        assertThat(detail(id.toString())).isEqualTo(original);
+        assertThat(history(id.toString())).containsExactly(opening(original));
     }
 
     @Test
