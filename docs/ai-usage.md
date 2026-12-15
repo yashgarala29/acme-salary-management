@@ -17,3 +17,9 @@
 - Request to Codex. Implement secure login and logout for one configured HR demo account.
 - Correction during verification. The first HTTP test found that a custom API authentication entry point suppressed Spring Security's generated login page. Put the JSON API rules and browser login rules in separate filter chains.
 - Evidence. The integration tests exercise the generated login flow over HTTP and check session ID rotation, role enforcement, CSRF rejection, and invalidation of the old session after logout.
+
+## Employee registration and detail
+
+- Request to Codex. Add HR-protected employee registration and detail to the existing backend, with exact annual pay, transactional opening history, real SQLite verification, and no Git commit before approval.
+- Engineering decisions. Use exact `BigDecimal` conversion to SQLite INTEGER minor units. Use parameterized JDBC for the employee feature and the existing Spring transaction manager for both inserts. Target `employee_code` specifically in the SQLite conflict clause so other database errors keep their original failure behavior.
+- Verification. The pre-change Maven test suite ran 17 tests. On December 15, 2026, `.\mvnw.cmd clean verify` built the executable JAR and ran 60 tests. Both runs reported zero failures, errors, or skips. The employee tests exercise precise storage, authorization, concurrent duplicates, and rollback with a SQLite trigger that aborts the history insert.

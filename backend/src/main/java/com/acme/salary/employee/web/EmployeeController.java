@@ -1,0 +1,55 @@
+package com.acme.salary.employee.web;
+
+import java.net.URI;
+import java.security.Principal;
+import java.util.Map;
+import java.util.UUID;
+
+import com.acme.salary.employee.application.EmployeeValidationException;
+import com.acme.salary.employee.application.GetEmployee;
+import com.acme.salary.employee.application.RegisterEmployee;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/employees")
+class EmployeeController {
+
+    private final RegisterEmployee registerEmployee;
+    private final GetEmployee getEmployee;
+
+    EmployeeController(RegisterEmployee registerEmployee, GetEmployee getEmployee) {
+        this.registerEmployee = registerEmployee;
+        this.getEmployee = getEmployee;
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<EmployeeResponse> register(@RequestBody RegisterEmployeeRequest request, Principal principal) {
+        var employee = registerEmployee.register(request.toRegistration(), principal.getName());
+        return ResponseEntity.created(URI.create("/api/v1/employees/" + employee.id()))
+                .body(EmployeeResponse.from(employee));
+    }
+
+    @GetMapping("/{id}")
+    EmployeeResponse get(@PathVariable("id") String id) {
+        return EmployeeResponse.from(getEmployee.get(parseId(id)));
+    }
+
+    private static UUID parseId(String value) {
+        try {
+            UUID id = UUID.fromString(value);
+            if (id.toString().equalsIgnoreCase(value)) {
+                return id;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Return the same field error for malformed and noncanonical UUIDs.
+        }
+        throw new EmployeeValidationException(Map.of("id", "Employee ID must be a valid UUID"));
+    }
+}

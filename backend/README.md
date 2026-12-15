@@ -55,4 +55,21 @@ The default profile uses `salary-management.db`. Set `ACME_DB_PATH` to use anoth
 - The single-instance server tracks revoked token IDs in memory. Tokens expire after 15 minutes. Restarting the process rotates the signing key and invalidates all issued tokens.
 - Before exposing the app beyond loopback, replace the demo accounts with deployment-specific HR accounts and use HTTPS.
 
+## Register and retrieve an employee
+
+Use an HR bearer token from the login request above.
+
+```bash
+curl 'http://127.0.0.1:8080/api/v1/employees' \
+  --header 'Authorization: Bearer PASTE_ACCESS_TOKEN_HERE' \
+  --header 'Content-Type: application/json' \
+  --data '{"employeeCode":"emp-00001","displayName":"Yash Garala","country":"IN","department":"ENG","currency":"INR","annualAmount":"1200000.00"}'
+```
+
+The API returns HTTP 201, the employee at version 1, and a relative `Location` header. Send a GET to that location with the same authorization header. Employee codes are trimmed and uppercased. Countries are IN, US, and GB. Currencies are INR, USD, and GBP, independently of country. Departments are ENG, OPS, and SALES.
+
+Send annual pay as a positive decimal string with up to 14 integer digits and two fractional digits. The response always uses two fractional digits. Java converts the amount exactly with `BigDecimal`. SQLite stores INTEGER minor units, so values such as GBP 100.01 round-trip as exactly 10001 minor units.
+
+Employee creation and its opening salary history entry commit in one transaction so an employee never starts without a salary audit record. The entry records the authenticated HR username, the reason “Starting salary,” and the employee's UTC creation timestamp. A duplicate normalized code returns 409 even when requests arrive concurrently.
+
 See the [development plan](../docs/development-plan.md) for the remaining backend slices and product questions.
