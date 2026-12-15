@@ -1,6 +1,5 @@
 package com.acme.salary.employee.persistence;
 
-import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -9,24 +8,29 @@ import com.acme.salary.employee.application.PageRequest;
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.domain.SalaryChange;
+import jakarta.persistence.EntityManager;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class SalaryHistoryRepository {
+public class SalaryHistoryRepository implements SalaryHistoryAppendRepository {
 
     private final JdbcClient jdbc;
+    private final SalaryHistoryAppendRepositoryImpl writer;
 
-    public SalaryHistoryRepository(JdbcClient jdbc) {
+    public SalaryHistoryRepository(JdbcClient jdbc, EntityManager entityManager) {
         this.jdbc = jdbc;
+        this.writer = new SalaryHistoryAppendRepositoryImpl(entityManager);
     }
 
+    @Override
     public void insertOpeningSalary(Employee employee, String actor, String reason) {
-        insert(employee, null, actor, reason, employee.createdAt());
+        writer.insertOpeningSalary(employee, actor, reason);
     }
 
+    @Override
     public void insertRevision(Employee revised, AnnualSalary previousSalary, String actor, String reason) {
-        insert(revised, previousSalary.minorUnits(), actor, reason, revised.updatedAt());
+        writer.insertRevision(revised, previousSalary, actor, reason);
     }
 
     public long countByEmployeeId(UUID employeeId) {
@@ -60,29 +64,5 @@ public class SalaryHistoryRepository {
                             Instant.parse(row.getString("changed_at")));
                 })
                 .list();
-    }
-
-    private void insert(Employee employee, Long previousMinorUnits, String actor, String reason, Instant changedAt) {
-        int inserted = jdbc.sql("""
-                        INSERT INTO salary_change (
-                            employee_id, version, previous_salary_minor, new_salary_minor,
-                            currency, reason, changed_by, changed_at
-                        ) VALUES (
-                            :employeeId, :version, :previousSalary, :salary,
-                            :currency, :reason, :actor, :changedAt
-                        )
-                        """)
-                .param("employeeId", employee.id().toString())
-                .param("version", employee.version())
-                .param("previousSalary", previousMinorUnits, Types.BIGINT)
-                .param("salary", employee.salary().minorUnits())
-                .param("currency", employee.salary().currency())
-                .param("reason", reason)
-                .param("actor", actor)
-                .param("changedAt", changedAt.toString())
-                .update();
-        if (inserted != 1) {
-            throw new IllegalStateException("Salary history insert did not write one row");
-        }
     }
 }
