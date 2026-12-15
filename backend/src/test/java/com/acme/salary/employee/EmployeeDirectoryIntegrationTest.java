@@ -168,6 +168,8 @@ class EmployeeDirectoryIntegrationTest {
             "size=, size",
             "country=ZZ, country",
             "department=UNKNOWN, department",
+            "department=eng, department",
+            "department=%20ENG%20, department",
             "currency=EUR, currency",
             "minSalary=500000, currency",
             "currency=INR&minSalary=1000000&maxSalary=500000, maxSalary",

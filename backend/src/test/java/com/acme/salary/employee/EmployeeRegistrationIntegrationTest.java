@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.acme.salary.authentication.application.AccessTokenIssuer;
 import com.acme.salary.configuration.security.JwtProperties;
+import com.acme.salary.employee.persistence.DepartmentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,6 +53,9 @@ class EmployeeRegistrationIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private DepartmentRepository departments;
+
+    @Autowired
     private AccessTokenIssuer tokens;
 
     @Autowired
@@ -69,6 +73,16 @@ class EmployeeRegistrationIntegrationTest {
                 SELECT count(*) FROM pragma_table_list
                 WHERE name IN ('department', 'employee', 'salary_change') AND strict = 1
                 """, Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void resolvesFlywayDepartmentCodesWithTheJpaRepository() {
+        assertThat(departments.existsByCode("ENG")).isTrue();
+        assertThat(departments.existsByCode("OPS")).isTrue();
+        assertThat(departments.existsByCode("SALES")).isTrue();
+        assertThat(departments.existsByCode("UNKNOWN")).isFalse();
+        assertThat(departments.existsByCode("eng")).isFalse();
+        assertThat(departments.existsByCode(" ENG ")).isFalse();
     }
 
     @Test
@@ -146,6 +160,19 @@ class EmployeeRegistrationIntegrationTest {
         assertError(response, 400, "VALIDATION");
         assertFieldError(response, "annualAmount");
         assertThat(employeeCount("EMP-BAD-AMOUNT")).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN", "eng", " ENG "})
+    void rejectsUnknownAndNonCanonicalDepartmentCodesWithoutCreatingAnEmployee(String department) throws Exception {
+        var response = send(registration(hrToken(), """
+                {"employeeCode":"EMP-BAD-DEPT","displayName":"Employee","country":"GB",
+                 "department":"%s","currency":"GBP","annualAmount":"100.00"}
+                """.formatted(department)));
+
+        assertError(response, 400, "VALIDATION");
+        assertThat(body(response)).containsEntry("fieldErrors", Map.of("department", "Choose an existing department"));
+        assertThat(employeeCount("EMP-BAD-DEPT")).isZero();
     }
 
     @Test

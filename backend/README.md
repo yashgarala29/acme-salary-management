@@ -44,7 +44,7 @@ Expect status `UP`. On macOS or Linux, use `./mvnw verify`.
 
 The app binds to loopback. Flyway creates `app_user` and seeds three bcrypt hashes from `R__seed_demo_hr_accounts.sql` on startup. The demo profile uses `salary-management-demo.db`.
 
-Spring Data JPA derives the account lookup from `AppUserRepository.findByUsername`. SQLite's case-insensitive unique username column lets HR sign in with any letter case. Flyway manages the schema and Hibernate uses the SQLite community dialect to run queries.
+Spring Data JPA derives the account lookup from `AppUserRepository.findByUsername` and department validation from `DepartmentRepository.existsByCode`. SQLite's case-insensitive unique username column lets HR sign in with any letter case. Department codes are matched exactly. Employee and salary operations use Spring JDBC on the same datasource. Flyway manages the schema and Hibernate uses the SQLite community dialect.
 
 The default profile uses `salary-management.db`. Set `ACME_DB_PATH` to use another file in an existing writable directory. Verification uses a separate temporary SQLite file.
 

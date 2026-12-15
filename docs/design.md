@@ -25,10 +25,12 @@ Use one Spring Boot application, one Angular SPA and SQLite. Serve the built Ang
 | Employee application service | Employee registration, detail lookup and atomic salary revision | EmployeeStore, SalaryHistoryStore, injected Clock |
 | Domain values | Salary amount validation and currency compatibility; immutable salary value | Java standard types |
 | Reporting query service | Filter validation and report DTOs | SalaryReportReader |
-| SQLite adapters | Parameterized queries, projections, conditional update and append-only application writes to history | Spring JDBC and pooled DataSource |
+| SQLite adapters | Reference-data lookups, parameterized queries, projections, conditional updates and append-only history writes | Spring Data JPA, Spring JDBC and a shared pooled DataSource |
 | Spring configuration | Bean wiring, transaction boundaries, authentication and migrations | Concrete adapters, Flyway, Spring Security |
 
 **Package map.** Use a Maven backend under backend/ with feature packages employee (domain, application, web, persistence), reporting (application, web, persistence), and configuration (security, clock). Keep employee reads and writes in the employee feature. Put migrations under src/main/resources/db/migration. Under frontend/src/app use employees/, reports/ and core/ for session and HTTP errors. Keep docs/requirements.md, docs/design.md and docs/ai-usage.md near the root. Pick mutually supported, pinned framework and build-tool versions at kickoff and commit the wrappers and lockfile. Java 20 is the backend build and runtime target.
+
+**Hybrid persistence.** Spring Data JPA handles authentication and department reference-data lookups through narrow repository interfaces. Spring JDBC handles targeted conflicts on employee registration, dynamic employee search, version-checked salary revisions, and salary history. JDBC also suits explicit query projections for complex reporting and future batch processing. Flyway owns schema management. The application services define transaction boundaries, and JPA and JDBC participate through the same datasource and Spring transaction manager.
 
 ### Design patterns and SOLID in practice
 
