@@ -6,6 +6,7 @@ import java.util.Map;
 
 import com.acme.salary.authentication.application.AuthenticationInfrastructureException;
 import com.acme.salary.authentication.application.InvalidCredentialsException;
+import com.acme.salary.authentication.application.LoginThrottledException;
 import com.acme.salary.authentication.application.LoginValidationException;
 import com.acme.salary.employee.application.DuplicateEmployeeCodeException;
 import com.acme.salary.employee.application.EmployeeNotFoundException;
@@ -17,6 +18,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -54,6 +57,14 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> handleInvalidCredentials(InvalidCredentialsException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ApiError.of("UNAUTHENTICATED", ex.getMessage()));
+    }
+
+    @ExceptionHandler(LoginThrottledException.class)
+    ResponseEntity<ApiError> handleLoginThrottled(LoginThrottledException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                .cacheControl(CacheControl.noStore())
+                .body(ApiError.of("TOO_MANY_REQUESTS", ex.getMessage()));
     }
 
     @ExceptionHandler(AuthenticationInfrastructureException.class)

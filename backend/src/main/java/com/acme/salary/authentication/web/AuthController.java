@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import com.acme.salary.authentication.application.AuthenticationService;
 import com.acme.salary.authentication.application.IssuedToken;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,10 +28,11 @@ class AuthController {
     }
 
     @PostMapping("/login")
-    ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+    ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         String username = request == null ? null : request.username();
         String password = request == null ? null : request.password();
-        IssuedToken issued = authenticationService.login(username, password);
+        String clientAddress = httpRequest != null ? httpRequest.getRemoteAddr() : "local";
+        IssuedToken issued = authenticationService.login(username, password, clientAddress);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(LoginResponse.from(issued));

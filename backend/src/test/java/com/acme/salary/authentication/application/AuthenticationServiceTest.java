@@ -1,14 +1,17 @@
 package com.acme.salary.authentication.application;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.acme.salary.configuration.security.JwtProperties;
+import com.acme.salary.configuration.security.LoginThrottleProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -150,7 +153,8 @@ class AuthenticationServiceTest {
                         auth.getName().toLowerCase(), null, Set.of()),
                 (subject, scopes) -> new IssuedToken("jwt-" + subject + "-" + String.join(",", scopes), "Bearer", 900),
                 revocationStore,
-                customJwt);
+                customJwt,
+                limiter());
 
         IssuedToken token = customService.login("  HR1  ", "Abc@123");
         assertThat(token.accessToken()).isEqualTo("jwt-hr1-hr-custom");
@@ -162,7 +166,8 @@ class AuthenticationServiceTest {
                 auth -> UsernamePasswordAuthenticationToken.authenticated(auth.getName(), null, Set.of()),
                 (subject, scopes) -> new IssuedToken("jwt-" + String.join(",", scopes), "Bearer", 900),
                 revocationStore,
-                blankScopeJwt);
+                blankScopeJwt,
+                limiter());
         assertThat(blankScopeService.login("hr1", "Abc@123").accessToken()).isEqualTo("jwt-hr");
 
         Instant expiry = Instant.parse("2026-01-01T10:15:00Z");
@@ -170,12 +175,52 @@ class AuthenticationServiceTest {
         assertThat(revocationStore.revoked).containsEntry("jti-123", expiry);
     }
 
+    @Test
+    void throttlesRepeatedFailuresBeforeInvokingAuthenticationManagerAndIgnoresInfrastructureFaults() {
+        var authCalls = new AtomicInteger();
+        var throttleProps = new LoginThrottleProperties(true, 2, Duration.ofSeconds(60), Duration.ofSeconds(60), 10, 10, 100);
+        var limiter = new LoginAttemptLimiter(Clock.systemUTC(), throttleProps);
+        var service = new AuthenticationService(
+                auth -> {
+                    authCalls.incrementAndGet();
+                    if ("infra-down".equals(auth.getName())) {
+                        throw new InternalAuthenticationServiceException(
+                                "db down", new DataAccessResourceFailureException("offline"));
+                    }
+                    throw new BadCredentialsException("bad");
+                },
+                (subject, scopes) -> new IssuedToken("tok", "Bearer", 900),
+                new RecordingRevocationStore(),
+                DEFAULT_JWT_PROPERTIES,
+                limiter);
+
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> service.login("infra-down", "secret", "10.0.0.1"))
+                    .isInstanceOf(AuthenticationInfrastructureException.class);
+        }
+
+        assertThatThrownBy(() -> service.login("hr1", "wrong", "10.0.0.1"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> service.login("hr1", "wrong", "10.0.0.1"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        int callsBeforeThrottle = authCalls.get();
+
+        assertThatThrownBy(() -> service.login("hr1", "Abc@123", "10.0.0.1"))
+                .isInstanceOf(LoginThrottledException.class);
+        assertThat(authCalls.get()).isEqualTo(callsBeforeThrottle);
+    }
+
     private static AuthenticationService service(AuthenticationManager authManager) {
         return new AuthenticationService(
                 authManager,
                 (subject, scopes) -> new IssuedToken("tok", "Bearer", 900),
                 new RecordingRevocationStore(),
-                DEFAULT_JWT_PROPERTIES);
+                DEFAULT_JWT_PROPERTIES,
+                limiter());
+    }
+
+    private static LoginAttemptLimiter limiter() {
+        return new LoginAttemptLimiter(Clock.systemUTC(), LoginThrottleProperties.defaults());
     }
 
     private static final class RecordingRevocationStore implements TokenRevocationStore {

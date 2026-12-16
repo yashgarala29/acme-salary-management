@@ -4,6 +4,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 
 import com.acme.salary.authentication.security.RevokedJwtValidator;
 import com.acme.salary.shared.web.ApiError;
@@ -27,7 +28,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
@@ -72,10 +74,17 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtKey, JwtProperties jwtProperties, RevokedJwtValidator revokedJwtValidator) {
+    JwtDecoder jwtDecoder(
+            SecretKey jwtKey,
+            JwtProperties jwtProperties,
+            RevokedJwtValidator revokedJwtValidator,
+            Clock clock) {
         var decoder = NimbusJwtDecoder.withSecretKey(jwtKey).build();
+        var timestampValidator = new JwtTimestampValidator();
+        timestampValidator.setClock(clock);
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(jwtProperties.issuer()),
+                timestampValidator,
+                new JwtIssuerValidator(jwtProperties.issuer()),
                 revokedJwtValidator));
         return decoder;
     }
