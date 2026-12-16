@@ -24,7 +24,7 @@ Use one Spring Boot application, one Angular SPA and SQLite. Serve the built Ang
 | REST controllers and exception advice | HTTP validation, authenticated identity, DTO mapping and error status | Application use cases |
 | Employee application service | Employee registration, detail lookup and atomic salary revision | EmployeeStore, SalaryHistoryStore, injected Clock |
 | Domain values | Salary amount validation and currency compatibility; immutable salary value | Java standard types |
-| Reporting query service | Filter validation and report DTOs | SalaryReportReader |
+| Reporting query service | Validate filters and retrieve current-pay summaries | SalaryReportRepository |
 | SQLite adapters | Reference-data lookups, parameterized queries, projections, conditional updates and append-only history writes | Spring Data JPA, Spring JDBC and a shared pooled DataSource |
 | Spring configuration | Bean wiring, transaction boundaries, authentication and migrations | Concrete adapters, Flyway, Spring Security |
 
@@ -86,7 +86,7 @@ Base path /api/v1. All business routes require the HR role. Amounts below are JS
 | GET /employees/{id} | UUID | 200 EmployeeView. |
 | POST /employees/{id}/salary-revisions | annualAmount, reason, expectedVersion (positive integer) | 200 updated EmployeeView. |
 | GET /employees/{id}/salary-history | Optional page and size, using directory defaults and limits. | 200 with the directory page envelope and items containing version, previousAmount, newAmount, currency, changeAmount, changePercentage, changeType, reason, changedBy, and changedAt, ordered by descending version. Missing employee gives 404. |
-| GET /reports/pay-summary | Optional country, department | 200 {groups:[…]} with one row per represented currency in currency-code order. Empty match gives an empty array. |
+| GET /reports/pay-summary | Optional country, department, currency, combined with AND | 200 {groups:[…]} with one row per represented currency in currency-code order. Empty match gives an empty array. |
 
 EmployeeView fields are id, employeeCode, displayName, country, department, currency, annualAmount, version, createdAt and updatedAt. Use one error envelope {code,message,fieldErrors}, where fieldErrors maps field names to messages and defaults to an empty object. Use 400 VALIDATION for malformed or invalid inputs, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 EMPLOYEE_NOT_FOUND, 409 DUPLICATE_EMPLOYEE_CODE or 409 STALE_VERSION. Map an unchanged revision to 400 with an annualAmount error. Unexpected failures return 500 INTERNAL_ERROR with a generic message. Keep database exceptions server-side.
 
@@ -102,7 +102,25 @@ EmployeeView fields are id, employeeCode, displayName, country, department, curr
 {"groups":[{"currency":"INR","employeeCount":2,"totalAnnualPay":"1620000.00","minAnnualPay":"720000.00","averageAnnualPay":"810000.00","maxAnnualPay":"900000.00"}]}
 ```
 
-The report streams current annual_cents and currency from one filtered query. It accumulates count, exact total, minimum and maximum per currency in Java, then divides the exact total by count for the mean. Joining salary_change would count an employee once per revision. The report must include each employee exactly once.
+**Implemented pay summaries.** `SalaryReportController` delegates to `GetPaySummary`, which validates country and currency through the existing domain catalogs and department through `DepartmentRepository`. Filters follow the directory's exact-code rules. Omitted filters are unrestricted, while blank, lowercase, padded or unknown codes produce field-specific validation errors. Country and currency are independent.
+
+`SalaryReportRepository` uses one parameterized `JdbcClient` query selecting only `currency` and `annual_salary_minor` from `employee`. Current employee rows are the reporting source of truth. Salary history is never joined, so revisions cannot multiply headcount. A read-only application transaction includes department validation and the compensation query under the existing SQLite configuration. Reports requested after a successful revision observe its committed salary. A failed revision leaves the prior summary intact.
+
+`PaySummaryAccumulator` processes each row through a `RowCallbackHandler`. `JdbcClient` closes the result set and statement and releases the connection through Spring transaction management. The application keeps one statistics accumulator per represented currency and does not collect employee rows. Counts, individual amounts, minimum and maximum use `long`. Totals use `BigInteger` minor units because valid combined salaries can exceed the signed 64-bit range. Totals become `BigDecimal` at scale 2. Average is total divided by count, rounded once to scale 2 with `HALF_UP`. SQLite `SUM`, SQLite `AVG` and floating-point arithmetic are not used. Aggregate totals do not pass through the individual `AnnualSalary` maximum validation.
+
+The domain has no Spring or JDBC dependencies. The response DTO formats all monetary values with `toPlainString()` and preserves two fractional digits. Currency groups are sorted after aggregation. Work is O(n + k log k) with O(k) accumulator state for n matching employees and k represented currencies. The current three-currency catalog makes this O(n) processing. An empty match produces `groups=[]`.
+
+**Report query plans.** A real SQLite 3.51.3 integration fixture inserts 10,000 synthetic employees in one transaction and runs `ANALYZE`. Country cycles every row, department every three rows and currency every nine rows so the filter dimensions are independent. `EXPLAIN QUERY PLAN` of the actual captured report SQL showed the following access paths. Plans describe this fixture and are not latency benchmarks.
+
+| Report filter | Observed access path |
+|---|---|
+| None | SCAN using covering `employee_currency_salary_code_idx` |
+| Country | SEARCH using `employee_country_department_code_idx (country_code=?)` |
+| Department | SEARCH using `employee_country_department_code_idx (ANY(country_code) AND department_code=?)` |
+| Currency | SEARCH using covering `employee_currency_salary_code_idx (currency=?)` |
+| Country and department | SEARCH using `employee_country_department_code_idx (country_code=? AND department_code=?)` |
+
+The department-only plan skips across country prefixes of the existing composite index. The unfiltered scan is appropriate because every current salary contributes. No additional index is introduced. The integration test verifies one JDBC compensation query for each of these requests and zero active pooled connections after each completed report.
 
 ## 6. Angular interaction design
 

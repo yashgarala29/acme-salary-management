@@ -220,3 +220,42 @@ Invalid inputs return HTTP 400 with `VALIDATION` and field-specific messages. Ea
 An `EXPLAIN QUERY PLAN` comparison used SQLite 3.51.3 on 10,000 in-memory synthetic rows after `ANALYZE`. The default directory uses the existing unique employee-code index. With Flyway V3, the combined country/department query uses `employee_country_department_code_idx`, and the currency/range query ordered by salary descending uses `employee_currency_salary_code_idx` without a temporary sort. Both filtered counts use covering indexes. In this fixture, country-only filtering used the country index prefix and a temporary sort for employee-code order. A leading-wildcard substring search still scans.
 
 See the [development plan](../docs/development-plan.md) for the remaining backend slices and product questions.
+
+## Retrieve current annual pay summaries
+
+Send an HR bearer token with `GET /api/v1/reports/pay-summary`.
+
+```http
+GET /api/v1/reports/pay-summary
+GET /api/v1/reports/pay-summary?country=IN
+GET /api/v1/reports/pay-summary?department=ENG
+GET /api/v1/reports/pay-summary?currency=USD
+GET /api/v1/reports/pay-summary?country=IN&department=ENG&currency=INR
+```
+
+The optional country, department and currency filters combine with AND. Codes match exactly, as in the employee directory. Omit an unused filter. Empty, padded, lowercase and unknown codes return HTTP 400 with a field-specific VALIDATION error. Country and currency are independent, so a USD salary in India remains a USD salary.
+
+The response contains only represented currencies, ordered by currency code ascending. For two matching INR employees earning 720000.00 and 900000.00, the response is HTTP 200.
+
+```json
+{
+  "groups": [
+    {
+      "currency": "INR",
+      "employeeCount": 2,
+      "totalAnnualPay": "1620000.00",
+      "minAnnualPay": "720000.00",
+      "averageAnnualPay": "810000.00",
+      "maxAnnualPay": "900000.00"
+    }
+  ]
+}
+```
+
+Employee count is a JSON integer. All monetary fields are decimal strings with two fractional digits. Each employee is counted once using the current committed salary, regardless of how many history entries exist. Currency totals are separate. No combined monetary total or currency conversion is provided. A valid empty match returns HTTP 200 with `{"groups":[]}`.
+
+Java accumulates totals in BigInteger minor units, allowing totals beyond SQLite's signed 64-bit integer range. Average uses exact BigDecimal division and rounds once to two decimal places with HALF_UP. Salaries 10.00 and 10.01 therefore produce total 20.01 and average 10.01. One thousand maximum salaries produce the exact total 99999999999999990.00.
+
+Missing, invalid, expired or revoked tokens return 401. Tokens without HR scope return 403. Unexpected infrastructure failures return the existing generic 500 INTERNAL_ERROR envelope. Reports requested after a committed salary revision reflect its new amount. Failed revisions leave the prior totals intact.
+
+The backend reads only currency and salary minor units through one JDBC callback query, plus an optional JPA department validation query. It does not load employee entities or history. The read transaction retains the existing SQLite IMMEDIATE configuration and can wait behind other transactions.
