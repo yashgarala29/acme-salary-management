@@ -19,9 +19,15 @@ class SeedEnvironmentGuardTest {
         assertThatCode(() -> SeedEnvironmentGuard.validate(env)).doesNotThrowAnyException();
     }
 
-    @Test
-    void acceptsExplicitDemoSeedConfiguration() {
-        var env = validDemoSeedEnv("jdbc:sqlite:salary-management-demo.db");
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "jdbc:sqlite:salary-management-demo.db",
+            "jdbc:sqlite:/tmp/acme/salary-management-demo.db",
+            "jdbc:sqlite:./target/demo-employees.db",
+            "jdbc:sqlite:C:\\temp\\acme\\salary-management-demo.db"
+    })
+    void acceptsExplicitDemoSeedConfigurationAcrossPlatforms(String url) {
+        var env = validDemoSeedEnv(url);
         assertThatCode(() -> SeedEnvironmentGuard.validate(env)).doesNotThrowAnyException();
     }
 
@@ -60,6 +66,8 @@ class SeedEnvironmentGuardTest {
             "jdbc:sqlite:/data/prod-demo.db",
             "jdbc:sqlite:/data/production-demo.db",
             "jdbc:sqlite:/data/employees.db",
+            "jdbc:sqlite:C:\\data\\prod-demo.db",
+            "jdbc:sqlite:C:\\data\\employees.db",
             "jdbc:sqlite::memory:",
             "jdbc:postgresql://localhost/demo"
     })

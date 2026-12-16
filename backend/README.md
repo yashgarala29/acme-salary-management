@@ -298,26 +298,44 @@ Example HTTP 200 response:
 
 ## Seed 10,000 demonstration employees
 
-Run the explicit demo-only seed command against `salary-management-demo.db` (or a dedicated demo file set via `ACME_DB_PATH`). Normal web startup never auto-seeds employees.
+Starting the backend (`java -jar`, IDE launch, `.\mvnw.cmd spring-boot:run`, or `./mvnw spring-boot:run` on macOS/Linux) automatically and idempotently seeds all `10,000` demonstration employees (`DEMO-00001` through `DEMO-10000`) and their `10,000` opening salary history rows whenever `acme.seed.on-startup=true` (enabled by default in `application.properties`). Subsequent restarts against the same SQLite file skip existing demo employees (`Skipped employees: 10000`) while preserving HR salary revisions and manually registered employees.
 
-From the repository root using the PowerShell helper:
+- **Disable startup auto-seeding**: Pass `--acme.seed.on-startup=false` (or `ACME_SEED_ON_STARTUP=false` / test override in `src/test/resources/config/application.properties`) or activate any non-demo deployment profile (`prod`, `production`, `staging`, or `live`), which automatically skips startup seeding.
+- **Cross-platform startup & SQLite compatibility**: SQLite native drivers (`org.xerial:sqlite-jdbc`) bundle Windows, macOS (Intel/Apple Silicon), and Linux binaries; `.gitattributes` enforces LF endings for `mvnw` and `*.sh` scripts and CRLF endings for `mvnw.cmd` and `*.ps1` scripts; `SeedEnvironmentGuard` normalizes both `\` and `/` path separators.
+
+You can also run an explicit non-web CLI seed against `salary-management-demo.db` (or a dedicated demo file set via `ACME_DB_PATH`) without starting HTTP traffic.
+
+From the repository root:
 
 ```powershell
+# Windows (PowerShell)
 .\scripts\seed-demo.ps1
-# Or target an isolated demo database file:
 .\scripts\seed-demo.ps1 -DatabasePath "C:\temp\acme-demo.db"
+```
+
+```bash
+# macOS / Linux (Bash)
+./scripts/seed-demo.sh
+./scripts/seed-demo.sh --database-path "/tmp/acme-demo.db"
 ```
 
 Or run the packaged JAR directly from `backend/`:
 
 ```powershell
+# Windows
 .\mvnw.cmd -q -DskipTests package
 java -jar target/salary-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo,seed --spring.main.web-application-type=none
 ```
 
-- **Required profiles & database safety**: Requires both `demo` and `seed` profiles with `acme.seed.enabled=true` (set in `application-seed.properties`), no conflicting production/staging/live profiles, and a file-backed SQLite target whose filename contains `demo` (default `salary-management-demo.db`). `SeedEnvironmentGuard` validates these rules before HikariCP or Flyway initializes, rejecting `salary-management.db` or non-demo targets with a non-zero exit code and zero writes.
+```bash
+# macOS / Linux
+sh ./mvnw -q -DskipTests package
+java -jar target/salary-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo,seed --spring.main.web-application-type=none
+```
+
+- **Explicit `seed` CLI profile safety**: When `--spring.profiles.active=demo,seed` is active, `SeedEnvironmentGuard` requires both `demo` and `seed` profiles with `acme.seed.enabled=true` (set in `application-seed.properties`), no conflicting `prod`/`production`/`staging`/`live` profiles, and a file-backed SQLite target whose filename contains `demo` (default `salary-management-demo.db`). `SeedEnvironmentGuard` validates these rules before HikariCP or Flyway initializes, rejecting `salary-management.db` or non-demo targets with a non-zero exit code and zero writes.
 - **Expected counts & distribution**: Inserts `10,000` employees (`DEMO-00001` through `DEMO-10000`, e.g., `DEMO-00001`, `DEMO-00002`, ..., `DEMO-10000`) and `10,000` opening `salary_change` rows (`version = 1`, `previous_salary_minor = NULL`, reason `Starting salary`, actor `demo-seeder`) in 500-row JDBC batches inside one SQLite `IMMEDIATE` transaction:
   - Countries & currencies: `IN` (`INR`): `5000`, `US` (`USD`): `3000`, `GB` (`GBP`): `2000`.
   - Departments: `ENG`: `5000` (`2500 IN`, `1500 US`, `1000 GB`), `OPS`: `3000` (`1500 IN`, `900 US`, `600 GB`), `SALES`: `2000` (`1000 IN`, `600 US`, `400 GB`).
-- **Rerun & failure behavior**: Running the command again skips all matching existing demo records (`Inserted employees: 0`, `Skipped employees: 10000`), preserving subsequent HR salary revisions and manually registered employees. Identity mismatches (same code with a different UUID, deterministic UUID assigned to another code, or a demo employee missing its `version = 1` opening history) or mid-batch database errors abort with a non-zero exit code and roll back all changes from that run.
-- **Verification**: Start the demo web server (`.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=demo'`) and query `GET /api/v1/employees` (`totalElements: 10000`, `totalPages: 400`) and `GET /api/v1/reports/pay-summary`.
+- **Rerun & failure behavior**: Running startup or the CLI seed again skips all matching existing demo records (`Inserted employees: 0`, `Skipped employees: 10000`), preserving subsequent HR salary revisions and manually registered employees. Identity mismatches (same code with a different UUID, deterministic UUID assigned to another code, or a demo employee missing its `version = 1` opening history) or mid-batch database errors abort startup/execution with a non-zero exit code and roll back all changes from that run.
+- **Verification**: Start the server normally (`java -jar target/salary-management-0.0.1-SNAPSHOT.jar`, `.\mvnw.cmd spring-boot:run`, or `./mvnw spring-boot:run`) and query `GET /api/v1/employees` (`totalElements: 10000`, `totalPages: 400`) and `GET /api/v1/reports/pay-summary`.

@@ -54,9 +54,11 @@ public class SeedEnvironmentGuard implements ApplicationContextInitializer<Confi
         if (target.isEmpty() || target.startsWith(":memory:") || target.startsWith("file::memory:")) {
             throw new IllegalStateException("Demo seeding requires a persistent demo SQLite file");
         }
-        Path fileNamePath = Path.of(target).getFileName();
-        String fileName = fileNamePath == null ? "" : fileNamePath.toString().toLowerCase(Locale.ROOT);
-        String normalizedTarget = target.toLowerCase(Locale.ROOT);
+        String normalizedSlashes = target.replace('\\', '/');
+        int lastSlash = normalizedSlashes.lastIndexOf('/');
+        String fileName = (lastSlash >= 0 ? normalizedSlashes.substring(lastSlash + 1) : normalizedSlashes)
+                .toLowerCase(Locale.ROOT);
+        String normalizedTarget = normalizedSlashes.toLowerCase(Locale.ROOT);
         if (fileName.equals(DEFAULT_DATABASE)
                 || normalizedTarget.contains("prod")
                 || normalizedTarget.contains("production")

@@ -88,10 +88,50 @@ class DemoSeedIntegrationTest {
     }
 
     @Test
-    void normalDemoStartupDoesNotAutoSeedOrRegisterRunner() {
-        assertThat(applicationContext.getBeansOfType(DemoSeedRunner.class)).isEmpty();
+    void testContextRegistersRunnerAndHonorsStartupDisableFlag() {
+        assertThat(applicationContext.getBeansOfType(DemoSeedRunner.class)).hasSize(1);
         assertThat(count("employee")).isZero();
         assertThat(count("salary_change")).isZero();
+    }
+
+    @Test
+    void startupAutoSeedPopulatesDemoEmployeesOnceAndIsIdempotentOnRestart(@TempDir Path startupDir) {
+        String dbUrl = "jdbc:sqlite:" + startupDir.resolve("auto-seed.db").toString().replace('\\', '/');
+
+        try (var firstBoot = runCli(
+                "--acme.seed.on-startup=true",
+                "--spring.datasource.url=" + dbUrl)) {
+            var firstJdbc = firstBoot.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            assertThat(firstJdbc.queryForObject("SELECT COUNT(*) FROM employee", Integer.class))
+                    .isEqualTo(10_000);
+            assertThat(firstJdbc.queryForObject("SELECT COUNT(*) FROM salary_change", Integer.class))
+                    .isEqualTo(10_000);
+        }
+
+        try (var secondBoot = runCli(
+                "--spring.profiles.active=demo",
+                "--acme.seed.on-startup=true",
+                "--spring.datasource.url=" + dbUrl)) {
+            var secondJdbc = secondBoot.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            assertThat(secondJdbc.queryForObject("SELECT COUNT(*) FROM employee", Integer.class))
+                    .isEqualTo(10_000);
+            assertThat(secondJdbc.queryForObject("SELECT COUNT(*) FROM salary_change", Integer.class))
+                    .isEqualTo(10_000);
+        }
+    }
+
+    @Test
+    void startupAutoSeedSkipsWhenProductionProfileIsActive(@TempDir Path prodDir) {
+        String dbUrl = "jdbc:sqlite:" + prodDir.resolve("prod-startup.db").toString().replace('\\', '/');
+
+        try (var prodBoot = runCli(
+                "--spring.profiles.active=prod",
+                "--acme.seed.on-startup=true",
+                "--spring.datasource.url=" + dbUrl)) {
+            var prodJdbc = prodBoot.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            assertThat(prodJdbc.queryForObject("SELECT COUNT(*) FROM employee", Integer.class)).isZero();
+            assertThat(prodJdbc.queryForObject("SELECT COUNT(*) FROM salary_change", Integer.class)).isZero();
+        }
     }
 
     @Test
