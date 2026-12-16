@@ -259,3 +259,39 @@ Java accumulates totals in BigInteger minor units, allowing totals beyond SQLite
 Missing, invalid, expired or revoked tokens return 401. Tokens without HR scope return 403. Unexpected infrastructure failures return the existing generic 500 INTERNAL_ERROR envelope. Reports requested after a committed salary revision reflect its new amount. Failed revisions leave the prior totals intact.
 
 The backend reads only currency and salary minor units through one JDBC callback query, plus an optional JPA department validation query. It does not load employee entities or history. The read transaction retains the existing SQLite IMMEDIATE configuration and can wait behind other transactions.
+
+## Retrieve reference catalogs
+
+Send an HR bearer token with `GET /api/v1/catalogs` to load all supported countries, currencies, and departments for UI forms, directory filters, and report selectors.
+
+```bash
+curl 'http://127.0.0.1:8080/api/v1/catalogs' \
+  --header 'Authorization: Bearer PASTE_ACCESS_TOKEN_HERE'
+```
+
+Example HTTP 200 response:
+
+```json
+{
+  "countries": [
+    { "code": "GB", "label": "United Kingdom" },
+    { "code": "IN", "label": "India" },
+    { "code": "US", "label": "United States" }
+  ],
+  "currencies": [
+    { "code": "GBP", "label": "British Pound" },
+    { "code": "INR", "label": "Indian Rupee" },
+    { "code": "USD", "label": "US Dollar" }
+  ],
+  "departments": [
+    { "code": "ENG", "label": "Engineering" },
+    { "code": "OPS", "label": "Operations" },
+    { "code": "SALES", "label": "Sales" }
+  ]
+}
+```
+
+- Missing, invalid, expired, or revoked tokens return HTTP `401`; tokens without HR scope return HTTP `403`.
+- Countries (`SupportedCountry`) and currencies (`SupportedCurrency`) are controlled three-entry domain catalogs shared with employee registration, directory search, salary validation, and pay reporting. Country and currency remain independent.
+- Departments are read from the SQLite `department` table via `DepartmentRepository.findAllByOrderByCodeAsc()`, so newly inserted database departments appear automatically without code changes.
+- All three lists are non-null and sorted deterministically by `code` ascending.

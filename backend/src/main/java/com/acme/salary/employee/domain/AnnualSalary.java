@@ -1,12 +1,10 @@
 package com.acme.salary.employee.domain;
 
 import java.math.BigDecimal;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 public record AnnualSalary(long minorUnits, String currency) {
 
-    private static final Set<String> SUPPORTED_CURRENCIES = Set.of("INR", "USD", "GBP");
     private static final Pattern DECIMAL_AMOUNT = Pattern.compile("[0-9]{1,14}(\\.[0-9]{1,2})?");
     private static final long MAX_MINOR_UNITS = 9_999_999_999_999_999L;
 
@@ -18,7 +16,7 @@ public record AnnualSalary(long minorUnits, String currency) {
     }
 
     public static boolean supportsCurrency(String currency) {
-        return currency != null && SUPPORTED_CURRENCIES.contains(currency);
+        return SupportedCurrency.supports(currency);
     }
 
     public static AnnualSalary parse(String amount, String currency) {
