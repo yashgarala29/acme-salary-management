@@ -13,6 +13,8 @@ public record SalaryChange(
         String changedBy,
         Instant changedAt) {
 
+    public static final String STARTING_SALARY_REASON = "Starting salary";
+
     public SalaryChange {
         Objects.requireNonNull(newSalary, "New salary is required");
         if (previousSalary != null && (previousSalary.equals(newSalary)

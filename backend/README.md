@@ -295,3 +295,29 @@ Example HTTP 200 response:
 - Countries (`SupportedCountry`) and currencies (`SupportedCurrency`) are controlled three-entry domain catalogs shared with employee registration, directory search, salary validation, and pay reporting. Country and currency remain independent.
 - Departments are read from the SQLite `department` table via `DepartmentRepository.findAllByOrderByCodeAsc()`, so newly inserted database departments appear automatically without code changes.
 - All three lists are non-null and sorted deterministically by `code` ascending.
+
+## Seed 10,000 demonstration employees
+
+Run the explicit demo-only seed command against `salary-management-demo.db` (or a dedicated demo file set via `ACME_DB_PATH`). Normal web startup never auto-seeds employees.
+
+From the repository root using the PowerShell helper:
+
+```powershell
+.\scripts\seed-demo.ps1
+# Or target an isolated demo database file:
+.\scripts\seed-demo.ps1 -DatabasePath "C:\temp\acme-demo.db"
+```
+
+Or run the packaged JAR directly from `backend/`:
+
+```powershell
+.\mvnw.cmd -q -DskipTests package
+java -jar target/salary-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo,seed --spring.main.web-application-type=none
+```
+
+- **Required profiles & database safety**: Requires both `demo` and `seed` profiles with `acme.seed.enabled=true` (set in `application-seed.properties`), no conflicting production/staging/live profiles, and a file-backed SQLite target whose filename contains `demo` (default `salary-management-demo.db`). `SeedEnvironmentGuard` validates these rules before HikariCP or Flyway initializes, rejecting `salary-management.db` or non-demo targets with a non-zero exit code and zero writes.
+- **Expected counts & distribution**: Inserts `10,000` employees (`DEMO-00001` through `DEMO-10000`, e.g., `DEMO-00001`, `DEMO-00002`, ..., `DEMO-10000`) and `10,000` opening `salary_change` rows (`version = 1`, `previous_salary_minor = NULL`, reason `Starting salary`, actor `demo-seeder`) in 500-row JDBC batches inside one SQLite `IMMEDIATE` transaction:
+  - Countries & currencies: `IN` (`INR`): `5000`, `US` (`USD`): `3000`, `GB` (`GBP`): `2000`.
+  - Departments: `ENG`: `5000` (`2500 IN`, `1500 US`, `1000 GB`), `OPS`: `3000` (`1500 IN`, `900 US`, `600 GB`), `SALES`: `2000` (`1000 IN`, `600 US`, `400 GB`).
+- **Rerun & failure behavior**: Running the command again skips all matching existing demo records (`Inserted employees: 0`, `Skipped employees: 10000`), preserving subsequent HR salary revisions and manually registered employees. Identity mismatches (same code with a different UUID, deterministic UUID assigned to another code, or a demo employee missing its `version = 1` opening history) or mid-batch database errors abort with a non-zero exit code and roll back all changes from that run.
+- **Verification**: Start the demo web server (`.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=demo'`) and query `GET /api/v1/employees` (`totalElements: 10000`, `totalPages: 400`) and `GET /api/v1/reports/pay-summary`.

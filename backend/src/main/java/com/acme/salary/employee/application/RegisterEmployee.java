@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 import com.acme.salary.employee.domain.AnnualSalary;
 import com.acme.salary.employee.domain.Employee;
+import com.acme.salary.employee.domain.SalaryChange;
 import com.acme.salary.employee.persistence.DepartmentRepository;
 import com.acme.salary.employee.persistence.EmployeeEntity;
 import com.acme.salary.employee.persistence.SalaryHistoryRepository;
@@ -84,7 +85,7 @@ public class RegisterEmployee {
             }
             throw ex;
         }
-        history.insertOpeningSalary(employee, actor, "Starting salary");
+        history.insertOpeningSalary(employee, actor, SalaryChange.STARTING_SALARY_REASON);
         return employee;
     }
 
