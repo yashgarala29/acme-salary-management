@@ -6,22 +6,35 @@ Use JDK 20. From this directory, run the tests and package the application.
 .\mvnw.cmd verify
 ```
 
-## Local HR login
+## Account provisioning and local HR login
 
-Start the local demo from this directory.
+Demo accounts (`hr1`, `hr2`, `hr3`) are isolated from default/production startup (`acme.security.demo-accounts.enabled=false`). Flyway keeps `V1`, `V2`, and `V3` schema migrations intact and retains `R__seed_demo_hr_accounts.sql` as a no-op script (`SELECT 1;`) so existing databases validate cleanly on upgrade.
+
+Start the local demo from this directory:
 
 ```powershell
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=demo'
 ```
 
-The usernames `hr1`, `hr2`, and `hr3` share the local demo password `Abc@123`.
+In `demo` profile (`application-demo.properties` sets `acme.security.demo-accounts.enabled=true`), `AppUserProvisioner` creates local `hr1`, `hr2`, and `hr3` demonstration accounts using synthetic BCrypt hashes only if missing (`ON CONFLICT DO NOTHING`), and refuses to activate alongside `prod`, `production`, `staging`, or `live` profiles.
 
-Import these requests separately into Postman. Copy `accessToken` from the login response into the second request.
+For deployment or reviewer evaluation without demo accounts, start normally (or with `--spring.profiles.active=prod`) and provide externalized reviewer credentials via environment variables (never commit real secrets or passwords):
+
+```powershell
+# Generate a 60-character BCrypt hash externally and supply via environment variables:
+$env:ACME_SECURITY_REVIEWER_USERNAME = "reviewer"
+$env:ACME_SECURITY_REVIEWER_PASSWORD_HASH = "<bcrypt-60-char-hash>"
+java -jar target/salary-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
+```
+
+- **Migrating existing databases**: When upgrading a database where the legacy `R__seed_demo_hr_accounts.sql` already ran, starting in non-demo mode keeps existing `flyway_schema_history`, preserves rotated passwords, preserves manually created users and `salary_change.changed_by` audit records, and retires only unrotated accounts whose `(username, password_hash)` still match the legacy demo hashes. Restarting never overwrites manually updated passwords in `app_user`.
+
+Import these requests separately into Postman (for local `demo` profile). Copy `accessToken` from the login response into the second request.
 
 ```bash
 curl 'http://127.0.0.1:8080/api/v1/auth/login' \
   --header 'Content-Type: application/json' \
-  --data '{"username":"hr1","password":"Abc@123"}'
+  --data '{"username":"<username>","password":"<password>"}'
 ```
 
 ```bash
@@ -40,20 +53,20 @@ From a second terminal, check that the application is serving requests.
 Invoke-RestMethod http://127.0.0.1:8080/actuator/health
 ```
 
-Expect status `UP`. On macOS or Linux, use `./mvnw verify`.
+Expect status `UP`. On macOS or Linux, use `sh ./mvnw verify`.
 
-The app binds to loopback. Flyway creates `app_user` and seeds three bcrypt hashes from `R__seed_demo_hr_accounts.sql` on startup. The demo profile uses `salary-management-demo.db`.
+The app binds to loopback. A fresh default database starts with an empty `app_user` table unless `acme.security.demo-accounts.enabled=true` or both `acme.security.reviewer.username` and `acme.security.reviewer.password-hash` are supplied. The demo profile uses `salary-management-demo.db`.
 
 Spring Data JPA derives the account lookup from `AppUserRepository.findByUsername` and department validation from `DepartmentRepository.existsByCode`. SQLite's case-insensitive unique username column lets HR sign in with any letter case. Department codes are matched exactly. Employee and salary operations use Spring JDBC on the same datasource. Flyway manages the schema and Hibernate uses the SQLite community dialect.
 
-The default profile uses `salary-management.db`. Set `ACME_DB_PATH` to use another file in an existing writable directory. Verification uses a separate temporary SQLite file.
+The default profile uses `salary-management.db`. Set `ACME_DB_PATH` to use another file in an existing writable directory. Verification uses separate temporary SQLite files.
 
 ## API authentication and deployment
 
 - A valid Bearer token lets `GET /api/v1/session` return the signed-in HR username as `actor`. Missing or invalid tokens receive HTTP `401`.
 - To sign out, send `POST /api/v1/auth/logout` with the current Bearer token. After HTTP 204, discard the token. Subsequent requests with any copy receive HTTP 401.
-- The single-instance server tracks revoked token IDs in memory. Tokens expire after 15 minutes. Restarting the process rotates the signing key and invalidates all issued tokens.
-- Before exposing the app beyond loopback, replace the demo accounts with deployment-specific HR accounts and use HTTPS.
+- The single-instance server tracks revoked token IDs in memory. Tokens expire after 15 minutes (`ACME_SECURITY_JWT_TOKEN_LIFETIME`). Restarting the process rotates the ephemeral HS256 signing key and invalidates all issued tokens.
+- Before exposing the app beyond loopback, ensure `demo` profile is disabled (`acme.security.demo-accounts.enabled=false`), provision an external reviewer account (`ACME_SECURITY_REVIEWER_USERNAME` and `ACME_SECURITY_REVIEWER_PASSWORD_HASH`), and terminate HTTPS in front of the service.
 
 ## Register and retrieve an employee
 
