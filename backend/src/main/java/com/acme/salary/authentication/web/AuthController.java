@@ -28,7 +28,9 @@ class AuthController {
 
     @PostMapping("/login")
     ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        IssuedToken issued = authenticationService.login(request.username(), request.password());
+        String username = request == null ? null : request.username();
+        String password = request == null ? null : request.password();
+        IssuedToken issued = authenticationService.login(username, password);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(LoginResponse.from(issued));

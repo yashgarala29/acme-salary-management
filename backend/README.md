@@ -63,9 +63,11 @@ The default profile uses `salary-management.db`. Set `ACME_DB_PATH` to use anoth
 
 ## API authentication and deployment
 
-- A valid Bearer token lets `GET /api/v1/session` return the signed-in HR username as `actor`. Missing or invalid tokens receive HTTP `401`.
+- **Login validation (`POST /api/v1/auth/login`)**: Requires `Content-Type: application/json`, non-blank username (`1`–`64` trimmed characters matching `[a-zA-Z0-9._-]`), and non-empty password (`1`–`72` UTF-8 bytes without NUL bytes, preserving surrounding whitespace without silent truncation). Malformed JSON or field constraint violations return HTTP `400` (`VALIDATION`); unsupported content types return HTTP `415` (`REQUEST_ERROR`); unknown usernames and wrong passwords return the same generic HTTP `401` (`UNAUTHENTICATED`). Authentication backend faults never masquerade as `401` and return sanitized HTTP `503` (`SERVICE_UNAVAILABLE` for transient unavailability) or HTTP `500` (`INTERNAL_ERROR`).
+- **JWT configuration (`JwtProperties`)**: Controlled consistently across issuance, validation, and route authorization via `acme.security.jwt.issuer` (`ACME_SECURITY_JWT_ISSUER`, default `acme-salary`), `acme.security.jwt.token-lifetime` (`ACME_SECURITY_JWT_TOKEN_LIFETIME`, default `15m`), and `acme.security.jwt.required-scope` (`ACME_SECURITY_JWT_REQUIRED_SCOPE`, default `hr`; surrounding whitespace trimmed, blank falls back to `hr`).
+- A valid Bearer token lets `GET /api/v1/session` return the signed-in HR username as `actor`. Missing, invalid, expired, or revoked tokens receive HTTP `401`; tokens missing the required scope receive HTTP `403` (`FORBIDDEN`).
 - To sign out, send `POST /api/v1/auth/logout` with the current Bearer token. After HTTP 204, discard the token. Subsequent requests with any copy receive HTTP 401.
-- The single-instance server tracks revoked token IDs in memory. Tokens expire after 15 minutes (`ACME_SECURITY_JWT_TOKEN_LIFETIME`). Restarting the process rotates the ephemeral HS256 signing key and invalidates all issued tokens.
+- The single-instance server tracks revoked token IDs in memory. Restarting the process rotates the ephemeral HS256 signing key and invalidates all issued tokens.
 - Before exposing the app beyond loopback, ensure `demo` profile is disabled (`acme.security.demo-accounts.enabled=false`), provision an external reviewer account (`ACME_SECURITY_REVIEWER_USERNAME` and `ACME_SECURITY_REVIEWER_PASSWORD_HASH`), and terminate HTTPS in front of the service.
 
 ## Register and retrieve an employee

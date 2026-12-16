@@ -22,12 +22,22 @@ public record JwtProperties(
     private static final String DEFAULT_REQUIRED_SCOPE = "hr";
 
     public JwtProperties {
-        issuer = (issuer == null || issuer.isBlank()) ? DEFAULT_ISSUER : issuer.trim();
+        issuer = (issuer == null || issuer.isBlank()) ? DEFAULT_ISSUER : issuer.strip();
         tokenLifetime = (tokenLifetime == null || tokenLifetime.isNegative() || tokenLifetime.isZero())
                 ? DEFAULT_TOKEN_LIFETIME
                 : tokenLifetime;
-        requiredScope = (requiredScope == null || requiredScope.isBlank())
-                ? DEFAULT_REQUIRED_SCOPE
-                : requiredScope.trim();
+        requiredScope = normalizeRequiredScope(requiredScope);
+    }
+
+    private static String normalizeRequiredScope(String rawScope) {
+        if (rawScope == null || rawScope.isBlank()) {
+            return DEFAULT_REQUIRED_SCOPE;
+        }
+        String normalized = rawScope.strip();
+        if (normalized.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException(
+                    "acme.security.jwt.required-scope must be a single token without internal whitespace");
+        }
+        return normalized;
     }
 }
