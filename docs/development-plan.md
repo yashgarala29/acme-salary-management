@@ -10,7 +10,8 @@ Start with [the assessment requirements draft](requirements.md), then read [the 
 | 4 | Salary revisions | Atomic current salary and history writes, validation, concurrent version conflicts and rollback |
 | 5 | Pay summaries | Filtered aggregates, independent currency groups and the worked example |
 | 6 | Demo seed | 10,000 deterministic employees, safe reruns and preservation of revisions |
-| 7 | Angular workflows | Directory, registration, history, revision conflict recovery and reporting |
+| 7a | Angular foundation | Standalone Angular 21 workspace, Material M3 light theme, lazy routes, API contracts, `BigInt`/string decimal utilities, Vitest/ESLint/Prettier |
+| 7b | Angular workflows | Authentication UI, in-memory session & guards, responsive shell, catalog cache, 10k directory, registration, history, 409 conflict recovery, currency reporting, Playwright E2E |
 | 8 | Deployment and demo | Deployed browser smoke test, setup instructions, video and AI usage evidence |
 
 ## Product decisions pending confirmation
