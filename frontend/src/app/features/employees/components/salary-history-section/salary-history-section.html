@@ -1,0 +1,167 @@
+<section class="acme-surface-card history-section" aria-labelledby="history-heading">
+  <header class="history-header">
+    <div class="history-title-group">
+      <h2 id="history-heading" class="history-heading">Salary history</h2>
+      @if (countLabel(); as totalText) {
+        <span class="history-count tabular-nums">{{ totalText }}</span>
+      }
+    </div>
+    <span class="timezone-note">All timestamps shown in UTC</span>
+  </header>
+
+  @if (error(); as errMsg) {
+    <div class="acme-alert acme-alert--error history-alert" role="alert">
+      <span>Could not load salary history: {{ errMsg }}</span>
+      <button mat-stroked-button type="button" (click)="retry()">Retry history</button>
+    </div>
+  }
+
+  @if (loading() && !pageData()) {
+    <div class="history-state" role="status">Loading salary audit log…</div>
+  } @else if (pageData(); as data) {
+    @if (data.items.length === 0) {
+      <div class="history-state">
+        @if (data.totalElements > 0) {
+          <p>No entries on page {{ formatCount(data.page + 1) }}.</p>
+          <button mat-stroked-button type="button" (click)="goToPage(0)">
+            Go to newest entries
+          </button>
+        } @else {
+          <p>No salary history entries recorded.</p>
+        }
+      </div>
+    } @else {
+      <div class="acme-table-scroll desktop-history" [attr.aria-busy]="loading()">
+        <table class="acme-data-table" aria-label="Salary revision audit history">
+          <thead>
+            <tr>
+              <th>Version</th>
+              <th>Event</th>
+              <th class="num">Previous pay</th>
+              <th class="num">New pay</th>
+              <th class="num">Change</th>
+              <th class="num">% Change</th>
+              <th>Reason</th>
+              <th>Changed by</th>
+              <th>Timestamp (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of data.items; track entry.version) {
+              <tr>
+                <td class="tabular-nums version-cell">v{{ entry.version }}</td>
+                <td>
+                  <span
+                    class="change-badge"
+                    [class.is-initial]="entry.changeType === 'INITIAL'"
+                    [class.is-increase]="entry.changeType === 'INCREASE'"
+                    [class.is-decrease]="entry.changeType === 'DECREASE'"
+                  >
+                    @if (entry.changeType === 'INCREASE') {
+                      <span aria-hidden="true">↑</span>
+                    } @else if (entry.changeType === 'DECREASE') {
+                      <span aria-hidden="true">↓</span>
+                    } @else {
+                      <span aria-hidden="true">•</span>
+                    }
+                    {{ changeTypeLabel(entry.changeType) }}
+                  </span>
+                </td>
+                <td class="num">
+                  @if (entry.changeType === 'INITIAL' || entry.previousAmount === null) {
+                    —
+                  } @else {
+                    {{ entry.previousAmount | decimalMoney: entry.currency }}
+                  }
+                </td>
+                <td class="num">
+                  <strong>{{ entry.newAmount | decimalMoney: entry.currency }}</strong>
+                </td>
+                <td class="num">{{ formatDelta(entry) }}</td>
+                <td class="num">{{ formatPct(entry) }}</td>
+                <td class="reason-cell">{{ entry.reason }}</td>
+                <td class="actor-cell">{{ entry.changedBy }}</td>
+                <td class="timestamp-cell tabular-nums">{{ formatUtc(entry.changedAt) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="mobile-history" aria-label="Salary revision audit entries">
+        @for (entry of data.items; track entry.version) {
+          <li class="mobile-entry">
+            <div class="mobile-entry-top">
+              <span
+                class="change-badge"
+                [class.is-initial]="entry.changeType === 'INITIAL'"
+                [class.is-increase]="entry.changeType === 'INCREASE'"
+                [class.is-decrease]="entry.changeType === 'DECREASE'"
+              >
+                {{ changeTypeLabel(entry.changeType) }}
+              </span>
+              <span class="version-cell tabular-nums">v{{ entry.version }}</span>
+            </div>
+
+            <div class="mobile-entry-amounts">
+              <strong class="tabular-nums">{{
+                entry.newAmount | decimalMoney: entry.currency
+              }}</strong>
+              @if (entry.changeType !== 'INITIAL' && entry.previousAmount !== null) {
+                <span class="tabular-nums mobile-delta">
+                  {{ formatDelta(entry) }} ({{ formatPct(entry) }}) from
+                  {{ entry.previousAmount | decimalMoney: entry.currency }}
+                </span>
+              }
+            </div>
+
+            <p class="mobile-reason">{{ entry.reason }}</p>
+
+            <div class="mobile-meta">
+              <span>By {{ entry.changedBy }}</span>
+              <span class="tabular-nums">{{ formatUtc(entry.changedAt) }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <footer class="history-pagination">
+        <div class="pagination-size">
+          <label for="history-page-size">Entries per page</label>
+          <select
+            id="history-page-size"
+            class="native-select"
+            [value]="size()"
+            (change)="onSizeChange(+$any($event.target).value)"
+          >
+            @for (opt of pageSizeOptions; track opt) {
+              <option [value]="opt" [selected]="opt === size()">{{ opt }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="pagination-controls">
+          <span class="pagination-status tabular-nums">
+            Page {{ formatCount(data.page + 1) }} of {{ formatCount(data.totalPages) }}
+          </span>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="!data.hasPrevious || loading()"
+            (click)="goToPage(data.page - 1)"
+          >
+            Previous
+          </button>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="!data.hasNext || loading()"
+            (click)="goToPage(data.page + 1)"
+          >
+            Next
+          </button>
+        </div>
+      </footer>
+    }
+  }
+</section>
