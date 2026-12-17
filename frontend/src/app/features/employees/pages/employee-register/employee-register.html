@@ -1,0 +1,150 @@
+<section class="acme-page register-page" aria-labelledby="register-heading">
+  <header class="acme-page-header">
+    <div>
+      <a
+        class="back-link"
+        routerLink="/employees"
+        [queryParams]="directoryState.toPublicQueryParams()"
+      >
+        ← Back to employees
+      </a>
+      <h1 id="register-heading" class="acme-page-title">Register employee</h1>
+    </div>
+  </header>
+
+  <section class="acme-surface-card register-card">
+    @if (formError(); as errMsg) {
+      <div class="acme-alert acme-alert--error" role="alert">
+        <div class="alert-body">
+          <span>{{ errMsg }}</span>
+          @if (uncertainLookupCode(); as code) {
+            <button mat-stroked-button type="button" (click)="lookupExistingEmployee(code)">
+              Search directory for {{ code }}
+            </button>
+          } @else if (duplicateLookupCode(); as code) {
+            <button mat-stroked-button type="button" (click)="lookupExistingEmployee(code)">
+              View {{ code }} in directory
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    <form class="register-form" [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+      <div class="form-section">
+        <h2 class="section-heading">Employee identity</h2>
+
+        <div class="form-row-two">
+          <mat-form-field appearance="outline">
+            <mat-label>Employee code</mat-label>
+            <input
+              matInput
+              formControlName="employeeCode"
+              maxlength="20"
+              autocomplete="off"
+              placeholder="e.g. ENG-0042"
+              (blur)="normalizeEmployeeCodeOnBlur()"
+            />
+            <mat-hint>1–20 uppercase letters, digits, or hyphens</mat-hint>
+            @if (fieldError('employeeCode'); as msg) {
+              <mat-error>{{ msg }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Full name</mat-label>
+            <input
+              matInput
+              formControlName="displayName"
+              maxlength="100"
+              autocomplete="name"
+              placeholder="e.g. Aarav Patel"
+            />
+            @if (fieldError('displayName'); as msg) {
+              <mat-error>{{ msg }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <div class="form-row-two">
+          <mat-form-field appearance="outline">
+            <mat-label>Country</mat-label>
+            <mat-select formControlName="country">
+              @for (item of catalogStore.countries(); track item.code) {
+                <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+              }
+            </mat-select>
+            @if (fieldError('country'); as msg) {
+              <mat-error>{{ msg }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Department</mat-label>
+            <mat-select formControlName="department">
+              @for (item of catalogStore.departments(); track item.code) {
+                <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+              }
+            </mat-select>
+            @if (fieldError('department'); as msg) {
+              <mat-error>{{ msg }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h2 class="section-heading">Opening annual base pay</h2>
+        <p class="section-note">
+          Country and pay currency are selected independently. An opening history entry will be
+          recorded automatically.
+        </p>
+
+        <div class="form-row-two">
+          <mat-form-field appearance="outline">
+            <mat-label>Pay currency</mat-label>
+            <mat-select formControlName="currency">
+              @for (item of catalogStore.currencies(); track item.code) {
+                <mat-option [value]="item.code">{{ item.code }} — {{ item.label }}</mat-option>
+              }
+            </mat-select>
+            @if (fieldError('currency'); as msg) {
+              <mat-error>{{ msg }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Annual base pay</mat-label>
+            <input
+              matInput
+              formControlName="annualAmount"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="0.00"
+            />
+            @if (form.controls.currency.value) {
+              <span matTextSuffix class="currency-suffix">{{ form.controls.currency.value }}</span>
+            }
+            <mat-hint>Exact decimal amount, up to 2 fractional digits</mat-hint>
+            @if (fieldError('annualAmount'); as msg) {
+              <mat-error>{{ msg }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <a
+          mat-stroked-button
+          routerLink="/employees"
+          [queryParams]="directoryState.toPublicQueryParams()"
+        >
+          Cancel
+        </a>
+        <button mat-flat-button color="primary" type="submit" [disabled]="submitting()">
+          {{ submitting() ? 'Registering…' : 'Register employee' }}
+        </button>
+      </div>
+    </form>
+  </section>
+</section>
