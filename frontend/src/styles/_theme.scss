@@ -212,6 +212,49 @@ body {
   border: 0;
 }
 
+.acme-state-box {
+  padding: var(--acme-space-6);
+  text-align: center;
+}
+
+.acme-state-title {
+  margin: 0 0 var(--acme-space-1);
+  font-weight: 600;
+  font-size: var(--acme-text-base);
+}
+
+.acme-state-copy {
+  margin: 0 0 var(--acme-space-4);
+  color: var(--acme-color-text-secondary);
+  font-size: var(--acme-text-sm);
+}
+
+.acme-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--acme-space-3);
+  padding: var(--acme-space-3) var(--acme-space-4);
+}
+
+.acme-pagination-group {
+  display: flex;
+  align-items: center;
+  gap: var(--acme-space-2);
+  font-size: var(--acme-text-sm);
+  color: var(--acme-color-text-secondary);
+}
+
+.acme-native-select {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--acme-color-border-strong);
+  border-radius: var(--acme-radius-sm);
+  background-color: var(--acme-color-surface);
+  color: var(--acme-color-text);
+  font-size: var(--acme-text-sm);
+}
+
 @media (max-width: 768px) {
   .acme-page {
     padding: var(--acme-space-4) var(--acme-space-3);

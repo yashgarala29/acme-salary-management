@@ -47,18 +47,24 @@ test.describe('10,000-employee demo directory, 409 concurrency conflict, and res
     pageB.on('pageerror', (err) => errors.push(err.message));
 
     await signIn(pageA, env.baseUrl, env.username, env.password);
-    await expect(pageA.getByTestId('directory-count')).toHaveText('1–25 of 10,000');
+    await expect(pageA.getByTestId('directory-count')).toHaveText('1–25 of 10,000 employees');
+
+    // Verify page-size selector supports 10 rows per page cleanly.
+    await pageA.selectOption('#directory-page-size', '10');
+    await expect(pageA.getByTestId('directory-count')).toHaveText('1–10 of 10,000 employees');
+    await pageA.selectOption('#directory-page-size', '25');
+    await expect(pageA.getByTestId('directory-count')).toHaveText('1–25 of 10,000 employees');
 
     // Filter by country + currency, verify pay sorting enabled, visit employee and Back restores filter.
     await selectMatOption(pageA, 'Country', 'India');
     await selectMatOption(pageA, 'Currency', 'INR');
     await expect(pageA).toHaveURL(/country=IN/);
-    await expect(pageA.getByTestId('directory-count')).toContainText('of 5,000');
+    await expect(pageA.getByTestId('directory-count')).toContainText('of 5,000 employees');
     await expect(pageA.locator('input[formControlName="minSalary"]')).toBeEnabled();
 
     // Open DEMO-00001 by searching.
     await pageA.fill('input[formControlName="q"]', 'DEMO-00001');
-    await expect(pageA.getByTestId('directory-count')).toHaveText('1–1 of 1');
+    await expect(pageA.getByTestId('directory-count')).toHaveText('1–1 of 1 employee');
     const detailLink = pageA.locator('a.employee-link', { hasText: /DEMO-00001|./ }).first();
     await detailLink.click();
     await expect(pageA).toHaveURL(/\/employees\/[0-9a-f-]+/);
@@ -79,13 +85,13 @@ test.describe('10,000-employee demo directory, 409 concurrency conflict, and res
       .click();
     await expect(pageA).toHaveURL(/\/employees\?currency=GBP/);
     await expect(pageA.locator('input[formControlName="q"]')).toHaveValue('');
-    await expect(pageA.getByTestId('directory-count')).toContainText('of 2,000');
+    await expect(pageA.getByTestId('directory-count')).toContainText('of 2,000 employees');
 
     // Two concurrent HR sessions open the same employee detail URL for a real 409 conflict test.
     // Session A navigates via the SPA directory search so in-memory JWT stays intact.
     await pageA.getByRole('link', { name: 'Employees' }).click();
     await pageA.fill('input[formControlName="q"]', 'DEMO-00001');
-    await expect(pageA.getByTestId('directory-count')).toHaveText('1–1 of 1');
+    await expect(pageA.getByTestId('directory-count')).toHaveText('1–1 of 1 employee');
     await pageA.locator('a.employee-link').first().click();
 
     // Session B enters via deep link (redirected through returnUrl login flow).

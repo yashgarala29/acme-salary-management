@@ -27,7 +27,7 @@ const ALLOWED_SORTS: ReadonlySet<EmployeeSortField> = new Set([
   'updatedAt',
 ]);
 
-const ALLOWED_PAGE_SIZES: ReadonlySet<number> = new Set([25, 50, 100]);
+const ALLOWED_PAGE_SIZES: ReadonlySet<number> = new Set([10, 25, 50, 100]);
 
 export const DEFAULT_DIRECTORY_STATE: DirectoryStateSnapshot = {
   q: '',

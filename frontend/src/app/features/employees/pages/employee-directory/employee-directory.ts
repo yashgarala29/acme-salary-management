@@ -147,7 +147,8 @@ export class EmployeeDirectoryPage implements OnInit {
     }
     const start = data.page * data.size + 1;
     const end = data.page * data.size + data.items.length;
-    return `${integerCountFormatter.format(start)}–${integerCountFormatter.format(end)} of ${integerCountFormatter.format(data.totalElements)}`;
+    const noun = data.totalElements === 1 ? 'employee' : 'employees';
+    return `${integerCountFormatter.format(start)}–${integerCountFormatter.format(end)} of ${integerCountFormatter.format(data.totalElements)} ${noun}`;
   });
 
   readonly activeFilterPills = computed<readonly ActiveFilterPill[]>(() => {
@@ -194,7 +195,7 @@ export class EmployeeDirectoryPage implements OnInit {
     return Boolean(data && data.totalElements > 0 && data.items.length === 0);
   });
 
-  readonly pageSizeOptions = [25, 50, 100] as const;
+  readonly pageSizeOptions = [10, 25, 50, 100] as const;
 
   constructor() {
     this.setupSearchPipeline();

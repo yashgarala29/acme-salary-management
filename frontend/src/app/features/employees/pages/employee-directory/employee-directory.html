@@ -156,26 +156,28 @@
   }
 
   @if (loading() && !pageData()) {
-    <div class="acme-surface-card state-box" role="status">Loading employees…</div>
+    <div class="acme-surface-card acme-state-box" role="status">Loading employees…</div>
   } @else if (pageData(); as data) {
     @if (data.totalElements === 0) {
-      <div class="acme-surface-card state-box">
+      <div class="acme-surface-card acme-state-box">
         @if (activeFilterPills().length > 0) {
-          <p class="state-title">No employees match the current filters.</p>
-          <p class="state-copy">Adjust your search criteria or clear active filters.</p>
+          <p class="acme-state-title">No employees match the current filters.</p>
+          <p class="acme-state-copy">Adjust your search criteria or clear active filters.</p>
           <button mat-stroked-button type="button" (click)="clearAllFilters()">
             Clear filters
           </button>
         } @else {
-          <p class="state-title">No employees registered yet.</p>
-          <p class="state-copy">Add the first employee record to start tracking annual base pay.</p>
+          <p class="acme-state-title">No employees registered yet.</p>
+          <p class="acme-state-copy">
+            Add the first employee record to start tracking annual base pay.
+          </p>
           <a mat-flat-button color="primary" routerLink="/employees/new">Add employee</a>
         }
       </div>
     } @else if (isOutOfRangePage()) {
-      <div class="acme-surface-card state-box">
-        <p class="state-title">Page {{ formatCount(data.page + 1) }} is out of range.</p>
-        <p class="state-copy">
+      <div class="acme-surface-card acme-state-box">
+        <p class="acme-state-title">Page {{ formatCount(data.page + 1) }} is out of range.</p>
+        <p class="acme-state-copy">
           There are {{ formatCount(data.totalElements) }} matching employees across
           {{ formatCount(data.totalPages) }} pages.
         </p>
@@ -253,6 +255,7 @@
                     }
                   </button>
                 </th>
+                <th class="num">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -272,6 +275,16 @@
                   <td>{{ catalogStore.departmentLabel(emp.department) }}</td>
                   <td class="currency-cell">{{ emp.currency }}</td>
                   <td class="num">{{ emp.annualAmount | decimalMoney: emp.currency }}</td>
+                  <td class="num">
+                    <a
+                      class="details-link"
+                      [routerLink]="['/employees', emp.id]"
+                      [queryParams]="directoryState.toPublicQueryParams()"
+                      [attr.aria-label]="'View details for ' + emp.displayName"
+                    >
+                      View details
+                    </a>
+                  </td>
                 </tr>
               }
             </tbody>
@@ -296,19 +309,28 @@
                 <span>{{ catalogStore.departmentLabel(emp.department) }}</span>
                 <span>{{ emp.currency }}</span>
               </div>
-              <div class="mobile-card-pay tabular-nums">
-                {{ emp.annualAmount | decimalMoney: emp.currency }}
+              <div class="mobile-card-footer">
+                <div class="mobile-card-pay tabular-nums">
+                  {{ emp.annualAmount | decimalMoney: emp.currency }}
+                </div>
+                <a
+                  class="details-link"
+                  [routerLink]="['/employees', emp.id]"
+                  [queryParams]="directoryState.toPublicQueryParams()"
+                >
+                  View details
+                </a>
               </div>
             </li>
           }
         </ul>
 
-        <footer class="pagination-bar">
-          <div class="pagination-size">
+        <footer class="acme-pagination-bar">
+          <div class="acme-pagination-group">
             <label for="directory-page-size">Rows per page</label>
             <select
               id="directory-page-size"
-              class="native-select"
+              class="acme-native-select"
               [value]="state().size"
               (change)="onPageSizeChange(+$any($event.target).value)"
             >
@@ -318,7 +340,7 @@
             </select>
           </div>
 
-          <div class="pagination-controls">
+          <div class="acme-pagination-group">
             <span class="pagination-status tabular-nums">
               Page {{ formatCount(data.page + 1) }} of {{ formatCount(data.totalPages) }}
             </span>

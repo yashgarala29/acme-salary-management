@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { convertToParamMap, provideRouter, Router } from '@angular/router';
 
 import { AuthStore } from '../../../../core/auth/auth.store';
 import { CatalogStore } from '../../../../core/catalog/catalog.store';
@@ -103,7 +103,7 @@ describe('EmployeeDirectoryPage', () => {
       (fixture.nativeElement as HTMLElement)
         .querySelector('[data-testid="directory-count"]')
         ?.textContent?.trim(),
-    ).toBe('1–1 of 10,000');
+    ).toBe('1–1 of 10,000 employees');
 
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
@@ -210,5 +210,155 @@ describe('EmployeeDirectoryPage', () => {
     flushInitialPage();
     expect(component.error()).toBeNull();
     expect(component.pageData()?.items.length).toBe(1);
+  });
+
+  it('combines filters, supports page size 10 and page reset, recovers out-of-range pages, and preserves state without leaking q', () => {
+    flushInitialPage();
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    // Navigate to page 1 then switch page size to 10 (resets page back to 0).
+    component.goToPage(1);
+    httpMock
+      .expectOne((r) => r.params.get('page') === '1' && r.params.get('size') === '25')
+      .flush({
+        items: [],
+        page: 1,
+        size: 25,
+        totalElements: 50,
+        totalPages: 2,
+        hasNext: false,
+        hasPrevious: true,
+      });
+
+    component.onPageSizeChange(10);
+    const sizedReq = httpMock.expectOne(
+      (r) => r.params.get('page') === '0' && r.params.get('size') === '10',
+    );
+    sizedReq.flush({
+      items: [],
+      page: 0,
+      size: 10,
+      totalElements: 50,
+      totalPages: 5,
+      hasNext: true,
+      hasPrevious: false,
+    });
+    expect(directoryState.state().page).toBe(0);
+    expect(directoryState.state().size).toBe(10);
+
+    // Combine country, department, currency, and valid minSalary/maxSalary.
+    component.onCountryChange('IN');
+    httpMock
+      .expectOne((r) => r.params.get('country') === 'IN')
+      .flush({
+        items: [],
+        page: 0,
+        size: 10,
+        totalElements: 0,
+        totalPages: 0,
+        hasNext: false,
+        hasPrevious: false,
+      });
+    component.onDepartmentChange('ENG');
+    httpMock
+      .expectOne((r) => r.params.get('country') === 'IN' && r.params.get('department') === 'ENG')
+      .flush({
+        items: [],
+        page: 0,
+        size: 10,
+        totalElements: 0,
+        totalPages: 0,
+        hasNext: false,
+        hasPrevious: false,
+      });
+    component.onCurrencyChange('INR');
+    httpMock
+      .expectOne((r) => r.params.get('currency') === 'INR')
+      .flush({
+        items: [],
+        page: 0,
+        size: 10,
+        totalElements: 0,
+        totalPages: 0,
+        hasNext: false,
+        hasPrevious: false,
+      });
+
+    component.filterForm.controls.minSalary.setValue('600000.00');
+    component.filterForm.controls.maxSalary.setValue('900000.00');
+    vi.advanceTimersByTime(300);
+    const rangeReq = httpMock.expectOne(
+      (r) =>
+        r.params.get('country') === 'IN' &&
+        r.params.get('department') === 'ENG' &&
+        r.params.get('currency') === 'INR' &&
+        r.params.get('minSalary') === '600000.00' &&
+        r.params.get('maxSalary') === '900000.00',
+    );
+    // Simulate out-of-range page response and verify recovery CTA.
+    rangeReq.flush({
+      items: [],
+      page: 99,
+      size: 10,
+      totalElements: 20,
+      totalPages: 2,
+      hasNext: false,
+      hasPrevious: true,
+    });
+    fixture.detectChanges();
+    expect(component.isOutOfRangePage()).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Go to last page');
+
+    component.goToLastAvailablePage();
+    httpMock
+      .expectOne((r) => r.params.get('page') === '1')
+      .flush({
+        items: [],
+        page: 1,
+        size: 10,
+        totalElements: 20,
+        totalPages: 2,
+        hasNext: false,
+        hasPrevious: true,
+      });
+
+    // Public URL state excludes sensitive q and bounds while preserving non-sensitive codes.
+    component.filterForm.controls.q.setValue('Aarav');
+    vi.advanceTimersByTime(300);
+    httpMock
+      .expectOne((r) => r.params.get('q') === 'Aarav')
+      .flush({
+        items: [],
+        page: 0,
+        size: 10,
+        totalElements: 0,
+        totalPages: 0,
+        hasNext: false,
+        hasPrevious: false,
+      });
+
+    const publicParams = directoryState.toPublicQueryParams();
+    expect(publicParams).toEqual({
+      country: 'IN',
+      department: 'ENG',
+      currency: 'INR',
+      size: '10',
+    });
+    const restored = directoryState.syncFromQueryParams(convertToParamMap(publicParams));
+    expect(restored.q).toBe('Aarav');
+    expect(restored.minSalary).toBe('600000.00');
+
+    component.clearAllFilters();
+    httpMock.expectOne('/api/v1/employees?page=0&size=25&sort=employeeCode&direction=ASC').flush({
+      items: [],
+      page: 0,
+      size: 25,
+      totalElements: 0,
+      totalPages: 0,
+      hasNext: false,
+      hasPrevious: false,
+    });
+    expect(directoryState.state().country).toBe('');
+    expect(directoryState.state().q).toBe('');
   });
 });
