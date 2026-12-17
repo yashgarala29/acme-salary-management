@@ -30,6 +30,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -163,9 +164,76 @@ class DemoSeedIntegrationTest {
                   AND h.new_salary_minor = e.annual_salary_minor
                   AND h.currency = e.currency
                   AND h.reason = 'Starting salary'
-                  AND h.changed_by = 'demo-seeder'
+                  AND h.changed_by = CASE CAST(substr(e.employee_code, 6) AS INTEGER) % 40
+                      WHEN 39 THEN 'hr2' WHEN 0 THEN 'hr3' ELSE 'hr1' END
                   AND h.changed_at = e.created_at
                 """, Integer.class)).isEqualTo(10_000);
+        assertThat(jdbc.queryForList("""
+                SELECT changed_by || ':' || COUNT(*) FROM salary_change
+                WHERE version = 1 GROUP BY changed_by ORDER BY changed_by
+                """, String.class)).containsExactly("hr1:9500", "hr2:250", "hr3:250");
+    }
+
+    @Test
+    void seedScriptCreatesThreeSharedPasswordAccountsAndPreservesExistingCredentials() {
+        jdbc.update("DELETE FROM app_user");
+        var subset = generator.generateAll().subList(0, 40);
+        seeder.seed(subset);
+        assertThat(jdbc.queryForList("SELECT username FROM app_user ORDER BY username", String.class))
+                .containsExactly("hr1", "hr2", "hr3");
+        var passwords = new BCryptPasswordEncoder(4);
+        for (String username : List.of("hr1", "hr2", "hr3")) {
+            String hash = jdbc.queryForObject("SELECT password_hash FROM app_user WHERE username = ?",
+                    String.class, username);
+            assertThat(passwords.matches("Abc@123", hash)).isTrue();
+        }
+
+        String rotated = passwords.encode("RotatedLocalPassword!2");
+        jdbc.update("UPDATE app_user SET password_hash = ? WHERE username = 'hr2'", rotated);
+        seeder.seed(subset);
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM app_user WHERE username = 'hr2'", String.class))
+                .isEqualTo(rotated);
+        assertThat(count("app_user")).isEqualTo(3);
+    }
+
+    @Test
+    void rerunBackfillsOnlyLegacySyntheticOpeningActorsAndPreservesRealHrHistory() {
+        var subset = generator.generateAll().subList(0, 80);
+        seeder.seed(subset);
+        jdbc.update("UPDATE salary_change SET changed_by = 'demo-seeder' WHERE version = 1");
+        jdbc.update("UPDATE salary_change SET changed_by = 'reviewer' WHERE employee_id = ? AND version = 1",
+                subset.get(0).id().toString());
+        var employee = subset.get(39);
+        var revised = reviseSalary.revise(new ReviseSalary.Command(employee.id(),
+                Long.toString(employee.salary().minorUnits() / 100 + 1000), "Real HR revision", 1), "hr2");
+
+        seeder.seed(subset);
+        assertThat(jdbc.queryForList("""
+                SELECT changed_by || ':' || COUNT(*) FROM salary_change
+                WHERE version = 1 GROUP BY changed_by ORDER BY changed_by
+                """, String.class)).containsExactly("hr1:75", "hr2:2", "hr3:2", "reviewer:1");
+        assertThat(getEmployee.get(employee.id())).isEqualTo(revised);
+        assertThat(getSalaryHistory.get(employee.id(), "0", "10").items().get(0).changedBy()).isEqualTo("hr2");
+        assertThat(count("salary_change")).isEqualTo(81);
+    }
+
+    @Test
+    void failedSeedRollsBackAccountCreationAlongsideEmployeeAndHistoryInserts() {
+        jdbc.update("DELETE FROM app_user");
+        jdbc.execute("""
+                CREATE TRIGGER fail_seed_account_transaction BEFORE INSERT ON employee
+                WHEN NEW.employee_code = 'DEMO-00002'
+                BEGIN SELECT RAISE(ABORT, 'forced account seed rollback'); END
+                """);
+        try {
+            assertThatThrownBy(() -> seeder.seed(generator.generateAll().subList(0, 40)))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(count("app_user")).isZero();
+            assertThat(count("employee")).isZero();
+            assertThat(count("salary_change")).isZero();
+        } finally {
+            jdbc.execute("DROP TRIGGER fail_seed_account_transaction");
+        }
     }
 
     @Test

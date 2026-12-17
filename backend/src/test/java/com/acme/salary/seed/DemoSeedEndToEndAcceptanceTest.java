@@ -61,6 +61,20 @@ class DemoSeedEndToEndAcceptanceTest {
     }
 
     @Test
+    void allThreeSeededAccountsCanSignInAndSeeTheSharedDirectory() throws Exception {
+        for (String username : List.of("hr1", "hr2", "hr3")) {
+            var login = send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/auth/login"))
+                    .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""
+                            {"username":"%s","password":"Abc@123"}
+                            """.formatted(username))).build());
+            assertThat(login.statusCode()).isEqualTo(200);
+            String token = (String) body(login).get("accessToken");
+            assertThat(get("/api/v1/employees?size=1", token)).containsEntry("totalElements", 10_000);
+        }
+    }
+
+    @Test
     void directoryTraversesAllTenThousandEmployeesWithoutDuplicatesOrMissingRecords() throws Exception {
         String token = hrToken();
         var firstPage = get("/api/v1/employees", token);

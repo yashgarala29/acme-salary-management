@@ -17,8 +17,11 @@ import com.acme.salary.employee.domain.Employee;
 import com.acme.salary.employee.domain.SalaryChange;
 import com.acme.salary.employee.domain.SupportedCountry;
 import com.acme.salary.employee.persistence.DepartmentRepository;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -31,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class DemoEmployeeSeeder {
 
     public static final int BATCH_SIZE = 500;
-    public static final String SEED_ACTOR = "demo-seeder";
 
     private static final String INSERT_EMPLOYEE_SQL = """
             INSERT INTO employee (
@@ -72,6 +74,7 @@ public class DemoEmployeeSeeder {
     public DemoSeedResult seed(List<Employee> employees) {
         long startNanos = System.nanoTime();
         validateRequiredDepartments(employees);
+        seedHrAccounts();
 
         int inserted = 0;
         int skipped = 0;
@@ -83,6 +86,7 @@ public class DemoEmployeeSeeder {
 
             BatchClassification classification = classifyBatch(batch);
             skipped += classification.matchedIds().size();
+            attributeLegacySeedHistory(batch, classification.matchedIds());
 
             if (!classification.toInsert().isEmpty()) {
                 insertEmployeesBatch(classification.toInsert());
@@ -102,6 +106,54 @@ public class DemoEmployeeSeeder {
                 elapsed,
                 countByCountry(employees),
                 countByDepartment(employees));
+    }
+
+    private void seedHrAccounts() {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            new ResourceDatabasePopulator(new ClassPathResource("db/seed/demo_hr_accounts.sql"))
+                    .populate(connection);
+            return null;
+        });
+    }
+
+    private static String seedActor(Employee employee) {
+        // Stable across batching, partial seeds and reruns, with 38/1/1 actors in every 40 rows.
+        int index = Integer.parseInt(employee.employeeCode().substring("DEMO-".length()));
+        return switch (index % 40) {
+            case 39 -> "hr2";
+            case 0 -> "hr3";
+            default -> "hr1";
+        };
+    }
+
+    private void attributeLegacySeedHistory(List<Employee> batch, List<String> matchedIds) {
+        if (matchedIds.isEmpty()) {
+            return;
+        }
+        var existingIds = new HashSet<>(matchedIds);
+        var existing = batch.stream().filter(employee -> existingIds.contains(employee.id().toString())).toList();
+        // Backfill only the original synthetic opening event. Real HR events and all revisions stay intact.
+        jdbcTemplate.batchUpdate("""
+                UPDATE salary_change SET changed_by = ?
+                WHERE employee_id = ? AND version = 1 AND changed_by = 'demo-seeder'
+                  AND previous_salary_minor IS NULL AND reason = 'Starting salary'
+                  AND new_salary_minor = ? AND currency = ? AND changed_at = ?
+                """, new BatchPreparedStatementSetter() {
+            @Override
+            public void setValues(PreparedStatement statement, int index) throws SQLException {
+                Employee employee = existing.get(index);
+                statement.setString(1, seedActor(employee));
+                statement.setString(2, employee.id().toString());
+                statement.setLong(3, employee.salary().minorUnits());
+                statement.setString(4, employee.salary().currency());
+                statement.setString(5, employee.createdAt().toString());
+            }
+
+            @Override
+            public int getBatchSize() {
+                return existing.size();
+            }
+        });
     }
 
     private void validateRequiredDepartments(List<Employee> employees) {
@@ -216,7 +268,7 @@ public class DemoEmployeeSeeder {
                 ps.setLong(4, employee.salary().minorUnits());
                 ps.setString(5, employee.salary().currency());
                 ps.setString(6, SalaryChange.STARTING_SALARY_REASON);
-                ps.setString(7, SEED_ACTOR);
+                ps.setString(7, seedActor(employee));
                 ps.setString(8, employee.createdAt().toString());
             }
 

@@ -8,7 +8,7 @@ Use JDK 20. From this directory, run the tests and package the application.
 
 ## Account provisioning and local HR login
 
-Demo accounts (`hr1`, `hr2`, `hr3`) are isolated from default/production startup (`acme.security.demo-accounts.enabled=false`). Flyway keeps `V1`, `V2`, and `V3` schema migrations intact and retains `R__seed_demo_hr_accounts.sql` as a no-op script (`SELECT 1;`) so existing databases validate cleanly on upgrade.
+Demo accounts (`hr1`, `hr2`, `hr3`) are provisioned by demo-profile account setup or by the employee seed. With both demo account provisioning and employee seeding disabled, default startup creates no demo accounts. Production-like profiles reject demo-account mode and skip automatic employee seeding. Flyway keeps `V1`, `V2`, and `V3` schema migrations intact and retains `R__seed_demo_hr_accounts.sql` as a no-op script (`SELECT 1;`) so existing databases validate cleanly on upgrade.
 
 Start the local demo from this directory:
 
@@ -351,8 +351,28 @@ java -jar target/salary-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=d
 ```
 
 - **Explicit `seed` CLI profile safety**: When `--spring.profiles.active=demo,seed` is active, `SeedEnvironmentGuard` requires both `demo` and `seed` profiles with `acme.seed.enabled=true` (set in `application-seed.properties`), no conflicting `prod`/`production`/`staging`/`live` profiles, and a file-backed SQLite target whose filename contains `demo` (default `salary-management-demo.db`). `SeedEnvironmentGuard` validates these rules before HikariCP or Flyway initializes, rejecting `salary-management.db` or non-demo targets with a non-zero exit code and zero writes.
-- **Expected counts & distribution**: Inserts `10,000` employees (`DEMO-00001` through `DEMO-10000`, e.g., `DEMO-00001`, `DEMO-00002`, ..., `DEMO-10000`) and `10,000` opening `salary_change` rows (`version = 1`, `previous_salary_minor = NULL`, reason `Starting salary`, actor `demo-seeder`) in 500-row JDBC batches inside one SQLite `IMMEDIATE` transaction:
+- **Expected counts & distribution**: Inserts `10,000` employees (`DEMO-00001` through `DEMO-10000`, e.g., `DEMO-00001`, `DEMO-00002`, ..., `DEMO-10000`) and `10,000` opening `salary_change` rows (`version = 1`, `previous_salary_minor = NULL`, reason `Starting salary`, with synthetic HR attribution) in 500-row JDBC batches inside one SQLite `IMMEDIATE` transaction:
   - Countries & currencies: `IN` (`INR`): `5000`, `US` (`USD`): `3000`, `GB` (`GBP`): `2000`.
   - Departments: `ENG`: `5000` (`2500 IN`, `1500 US`, `1000 GB`), `OPS`: `3000` (`1500 IN`, `900 US`, `600 GB`), `SALES`: `2000` (`1000 IN`, `600 US`, `400 GB`).
 - **Rerun & failure behavior**: Running startup or the CLI seed again skips all matching existing demo records (`Inserted employees: 0`, `Skipped employees: 10000`), preserving subsequent HR salary revisions and manually registered employees. Identity mismatches (same code with a different UUID, deterministic UUID assigned to another code, or a demo employee missing its `version = 1` opening history) or mid-batch database errors abort startup/execution with a non-zero exit code and roll back all changes from that run.
 - **Verification**: Start the server normally (`java -jar target/salary-management-0.0.1-SNAPSHOT.jar`, `.\mvnw.cmd spring-boot:run`, or `./mvnw spring-boot:run`) and query `GET /api/v1/employees` (`totalElements: 10000`, `totalPages: 400`) and `GET /api/v1/reports/pay-summary`.
+
+### HR accounts and seed attribution
+
+Employee seeding executes `src/main/resources/db/seed/demo_hr_accounts.sql` inside the same transaction as employee and history writes. Both seed wrapper scripts and automatic local employee seeding use this path. It creates missing `hr1`, `hr2` and `hr3` accounts with shared local password `Abc@123`, stored as BCrypt hashes. Existing account passwords are preserved.
+
+For the full deterministic 10,000-employee seed, opening history attribution is `hr1=9500`, `hr2=250` and `hr3=250`. Each block of 40 employee codes assigns the first 38 to hr1, the 39th to hr2 and the 40th to hr3. This spreads attribution across the country/department segments and remains stable across partial runs and reruns.
+
+This is synthetic seed attribution only. All three HR users continue to share access to the complete directory and reports. It does not introduce employee ownership or restrict visibility.
+
+Reruns backfill only original synthetic version-1 entries still attributed to `demo-seeder`, matching the deterministic employee's opening amount, currency, timestamp and starting-salary reason. Human-attributed opening entries, salary revisions, timestamps, amounts and current employee records are preserved. Accounts created by this SQL resource and attribution changes roll back with the employee seed if it fails. Demo-profile startup can already have provisioned accounts before the employee seed begins; those pre-existing accounts are preserved.
+
+Inspect the opening-entry distribution with this query.
+
+```sql
+SELECT changed_by, COUNT(*) AS employee_count
+FROM salary_change
+WHERE version = 1
+GROUP BY changed_by
+ORDER BY changed_by;
+```
