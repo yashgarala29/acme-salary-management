@@ -1,0 +1,103 @@
+<section class="acme-page detail-page" aria-labelledby="employee-detail-heading">
+  <div class="detail-nav-row">
+    <a
+      class="back-link"
+      routerLink="/employees"
+      [queryParams]="directoryState.toPublicQueryParams()"
+    >
+      ← Back to employees
+    </a>
+  </div>
+
+  @if (loading() && !employee()) {
+    <div class="acme-surface-card detail-state" role="status">Loading employee record…</div>
+  } @else if (error(); as err) {
+    <section class="acme-surface-card detail-state" role="alert">
+      <h1 id="employee-detail-heading" class="detail-error-title">
+        {{
+          err.status === 404 || err.status === 400
+            ? 'Employee record unavailable'
+            : 'Could not load employee'
+        }}
+      </h1>
+      <p class="detail-error-copy">{{ err.message }}</p>
+      <div class="detail-error-actions">
+        <a
+          mat-flat-button
+          color="primary"
+          routerLink="/employees"
+          [queryParams]="directoryState.toPublicQueryParams()"
+        >
+          Back to employees
+        </a>
+        @if (err.status !== 404 && err.status !== 400) {
+          <button mat-stroked-button type="button" (click)="retryLoad()">Retry</button>
+        }
+      </div>
+    </section>
+  } @else if (employee(); as emp) {
+    @if (successBanner(); as bannerMsg) {
+      <div class="acme-alert acme-alert--success" role="status">
+        <span>{{ bannerMsg }}</span>
+        <button mat-button type="button" (click)="successBanner.set(null)">Dismiss</button>
+      </div>
+    }
+
+    <section class="acme-surface-card summary-card" aria-labelledby="employee-detail-heading">
+      <div class="summary-top">
+        <div class="identity-block">
+          <span class="employee-code-chip tabular-nums">{{ emp.employeeCode }}</span>
+          <h1 id="employee-detail-heading" class="acme-page-title detail-name">
+            {{ emp.displayName }}
+          </h1>
+          <p class="identity-meta">
+            <span>{{ catalogStore.countryLabel(emp.country) }} ({{ emp.country }})</span>
+            <span aria-hidden="true">·</span>
+            <span>{{ catalogStore.departmentLabel(emp.department) }} ({{ emp.department }})</span>
+          </p>
+        </div>
+
+        <div class="pay-block">
+          <span class="pay-label">Annual base pay</span>
+          <strong class="pay-amount tabular-nums" data-testid="employee-annual-pay">
+            {{ emp.annualAmount | decimalMoney: emp.currency }}
+          </strong>
+          <span class="pay-sub tabular-nums">
+            Record v{{ emp.version }} · Last updated {{ formatUtc(emp.updatedAt) }}
+          </span>
+        </div>
+      </div>
+
+      <dl class="detail-facts">
+        <div class="fact-item">
+          <dt>Currency</dt>
+          <dd>{{ emp.currency }} — {{ catalogStore.currencyLabel(emp.currency) }}</dd>
+        </div>
+        <div class="fact-item">
+          <dt>Registered (UTC)</dt>
+          <dd class="tabular-nums">{{ formatUtc(emp.createdAt) }}</dd>
+        </div>
+        <div class="fact-item">
+          <dt>Employee ID</dt>
+          <dd class="mono-id tabular-nums">{{ emp.id }}</dd>
+        </div>
+      </dl>
+
+      <div class="revision-section">
+        <app-salary-revision-panel
+          [employee]="emp"
+          (employeeUpdated)="onEmployeeUpdated($event)"
+          (revisionSaved)="onRevisionSaved($event)"
+          (refreshHistoryRequested)="onHistoryRefreshRequested()"
+        />
+      </div>
+    </section>
+
+    <div class="history-wrapper">
+      <app-salary-history-section
+        [employeeId]="emp.id"
+        [refreshCounter]="historyRefreshCounter()"
+      />
+    </div>
+  }
+</section>

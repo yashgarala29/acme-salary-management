@@ -1,0 +1,184 @@
+@if (!editing()) {
+  <div class="revision-trigger-row">
+    <div>
+      <h2 class="panel-heading">Compensation action</h2>
+      <p class="panel-subcopy">
+        Revise annual base pay with an audit reason. Record updates require version v{{
+          employee().version
+        }}.
+      </p>
+    </div>
+    <button mat-flat-button color="primary" type="button" (click)="startEditing()">
+      Revise salary
+    </button>
+  </div>
+} @else {
+  <div class="revision-editor" aria-labelledby="revise-panel-heading">
+    <div class="revision-editor-header">
+      <div>
+        <h2 id="revise-panel-heading" class="panel-heading">Revise annual base pay</h2>
+        <p class="panel-subcopy">
+          Current pay at edit start:
+          <strong class="tabular-nums">{{
+            baselineAmount() | decimalMoney: employee().currency
+          }}</strong>
+          (v{{ baselineVersion() }}) · Currency remains <strong>{{ employee().currency }}</strong>
+        </p>
+      </div>
+    </div>
+
+    @if (formError(); as errMsg) {
+      <div class="acme-alert acme-alert--error" role="alert">
+        <span>{{ errMsg }}</span>
+      </div>
+    }
+
+    @if (reconcileMessage(); as statusMsg) {
+      <div class="acme-alert acme-alert--warning" role="status">
+        <span>{{ statusMsg }}</span>
+        @if (!conflict() && formError()) {
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="reconciling()"
+            (click)="retryConflictFetch()"
+          >
+            Refresh record
+          </button>
+        }
+      </div>
+    }
+
+    @if (conflict(); as c) {
+      <section class="conflict-review" aria-labelledby="conflict-review-heading">
+        <h3 id="conflict-review-heading" class="conflict-title">
+          Review concurrent salary change before saving
+        </h3>
+        <p class="conflict-copy">
+          Your draft could not be saved because another change raised the record from v{{
+            c.originalVersion
+          }}
+          to v{{ c.latestEmployee.version }}.
+          @if (c.alreadySavedSameAmount) {
+            The latest saved pay already matches your proposed amount.
+          }
+        </p>
+
+        <div class="acme-table-scroll">
+          <table class="acme-data-table conflict-table" aria-label="Concurrent revision comparison">
+            <thead>
+              <tr>
+                <th>State</th>
+                <th>Version</th>
+                <th class="num">Annual base pay</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>When editing opened</td>
+                <td class="tabular-nums">v{{ c.originalVersion }}</td>
+                <td class="num">
+                  {{ c.originalAmount | decimalMoney: c.latestEmployee.currency }}
+                </td>
+                <td>Baseline when form opened</td>
+              </tr>
+              <tr>
+                <td><strong>Latest saved record</strong></td>
+                <td class="tabular-nums">
+                  <strong>v{{ c.latestEmployee.version }}</strong>
+                </td>
+                <td class="num">
+                  <strong>{{
+                    c.latestEmployee.annualAmount | decimalMoney: c.latestEmployee.currency
+                  }}</strong>
+                </td>
+                <td class="tabular-nums">Updated {{ formatUtc(c.latestEmployee.updatedAt) }}</td>
+              </tr>
+              <tr>
+                <td>Your proposed draft</td>
+                <td class="tabular-nums">Pending review</td>
+                <td class="num">
+                  {{ c.proposedAmount | decimalMoney: c.latestEmployee.currency }}
+                </td>
+                <td class="conflict-reason">{{ c.proposedReason }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="conflict-actions">
+          <button mat-stroked-button type="button" (click)="cancelEditing()">
+            Discard my draft
+          </button>
+          <button mat-flat-button color="primary" type="button" (click)="adoptLatestVersion()">
+            Adopt latest version (v{{ c.latestEmployee.version }}) & review
+          </button>
+        </div>
+      </section>
+    }
+
+    <form class="revision-form" [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+      <div class="revision-fields">
+        <mat-form-field appearance="outline">
+          <mat-label>Proposed annual base pay</mat-label>
+          <input
+            matInput
+            formControlName="annualAmount"
+            inputmode="decimal"
+            autocomplete="off"
+            placeholder="0.00"
+          />
+          <span matTextSuffix class="currency-suffix">{{ employee().currency }}</span>
+          <mat-hint
+            >Currency is fixed at {{ employee().currency }}; up to 2 decimal places</mat-hint
+          >
+          @if (controlError('annualAmount'); as msg) {
+            <mat-error>{{ msg }}</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Reason for change</mat-label>
+          <input
+            matInput
+            formControlName="reason"
+            maxlength="240"
+            autocomplete="off"
+            placeholder="e.g. Annual merit review"
+          />
+          <mat-hint>1–240 characters recorded in the permanent audit log</mat-hint>
+          @if (controlError('reason'); as msg) {
+            <mat-error>{{ msg }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+
+      @if (changePreview(); as preview) {
+        <div
+          class="change-preview"
+          [class.is-increase]="preview.direction === 'Increase'"
+          [class.is-decrease]="preview.direction === 'Decrease'"
+          aria-live="polite"
+        >
+          <strong>{{ preview.direction }}:</strong>
+          <span class="tabular-nums">{{ preview.deltaText }}</span>
+          <span class="preview-sep" aria-hidden="true">·</span>
+          <span class="tabular-nums">{{ preview.fromText }} → {{ preview.toText }}</span>
+        </div>
+      }
+
+      <div class="revision-actions">
+        <button mat-stroked-button type="button" (click)="cancelEditing()">Cancel</button>
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          [disabled]="submitting() || reconciling() || conflict() !== null"
+        >
+          {{ submitting() ? 'Saving revision…' : 'Save revision' }}
+        </button>
+      </div>
+    </form>
+  </div>
+}
