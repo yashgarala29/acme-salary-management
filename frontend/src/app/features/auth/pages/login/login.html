@@ -1,0 +1,110 @@
+<main id="main-content" class="login-viewport" tabindex="-1">
+  <section class="login-card acme-surface-card" aria-labelledby="login-heading">
+    <div class="login-header">
+      <p class="login-wordmark">ACME Pay</p>
+      <h1 id="login-heading" class="login-title">Sign in</h1>
+      <p class="login-subtitle">Access employee salaries, revisions, and currency reports.</p>
+    </div>
+
+    @if (sessionNotice()) {
+      <div class="acme-alert acme-alert--info" role="status" aria-live="polite">
+        {{ sessionNotice() }}
+      </div>
+    }
+
+    @if (throttleRemainingSeconds() > 0) {
+      <div class="acme-alert acme-alert--warning" role="alert" aria-live="assertive">
+        Too many failed login attempts. Try again in
+        <strong class="tabular-nums">{{ throttleRemainingSeconds() }}</strong>s.
+      </div>
+    } @else if (formError()) {
+      <div class="acme-alert acme-alert--error" role="alert" aria-live="assertive">
+        {{ formError() }}
+      </div>
+    }
+
+    <form class="login-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <mat-form-field appearance="outline">
+        <mat-label>Username</mat-label>
+        <input
+          matInput
+          type="text"
+          formControlName="username"
+          autocomplete="username"
+          maxlength="64"
+          required
+          aria-describedby="username-hint"
+        />
+        <mat-hint id="username-hint">Letters, digits, dots, underscores, or hyphens</mat-hint>
+        @if (fieldError('username'); as msg) {
+          <mat-error>{{ msg }}</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Password</mat-label>
+        <input
+          matInput
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="current-password"
+          required
+        />
+        <button
+          mat-icon-button
+          matSuffix
+          type="button"
+          (click)="togglePasswordVisibility()"
+          [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+          [attr.aria-pressed]="showPassword()"
+        >
+          @if (showPassword()) {
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M3 3l18 18M10.58 10.58A3 3 0 0012 15a3 3 0 002.42-4.42M9.88 5.09A10.94 10.94 0 0112 5c5 0 9.27 3.11 11 7.5a11.8 11.8 0 01-4.08 5.08M6.61 6.61A11.8 11.8 0 001 12.5C2.73 16.89 7 20 12 20a10.94 10.94 0 005.39-1.39"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          } @else {
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+          }
+        </button>
+        @if (fieldError('password'); as msg) {
+          <mat-error>{{ msg }}</mat-error>
+        }
+      </mat-form-field>
+
+      <button
+        mat-flat-button
+        color="primary"
+        type="submit"
+        class="login-submit"
+        [disabled]="submitDisabled()"
+      >
+        @if (submitting()) {
+          Signing in…
+        } @else if (throttleRemainingSeconds() > 0) {
+          Wait {{ throttleRemainingSeconds() }}s
+        } @else {
+          Sign in
+        }
+      </button>
+    </form>
+
+    <p class="login-session-note">
+      Sessions stay in browser memory only. Reloading the browser requires signing in again.
+    </p>
+  </section>
+</main>
