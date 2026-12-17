@@ -125,3 +125,11 @@ frontend/
 3. **Register & revise (`/employees/new` -> `/employees/:id`):** Register an employee with an independent Country and Currency; observe immediate navigation to detail view and the `"Starting salary"` row (`—` prior/change fields). Open **Revise salary**, inspect the live exact delta preview, save with a reason, and confirm the new `v2` pay, `+20.00%` / `+delta` entry, and explicit `UTC` timestamp.
 4. **Concurrent conflict recovery:** In two browser tabs/contexts on the same employee, save in Tab A first, then submit Tab B at the stale version (`expectedVersion`); verify Tab B retains its draft, shows `Original` vs `Latest` vs `Proposed`, and locks submission until you click **Adopt latest version & review**.
 5. **Currency-isolated pay summary (`/reports`):** Verify each currency appears on its own row (`Total`, `Minimum`, `Average`, `Maximum`) alongside represented-currency counts and headcount share bars without cross-currency mixing, click **View employees** on a currency row to jump to the scoped directory cleanly, and click **Sign out** to revoke the server token and clear local state.
+
+## Edit employee profiles
+
+Open an employee detail page and select **Edit employee**. The protected edit route supports full name, country and department using authoritative catalog options. Employee code and pay currency remain read-only, and salary changes use the existing revision workflow.
+
+Saving sends a PUT to `/api/v1/employees/{id}/profile` with the version loaded when editing began. Conflicts keep the draft visible and require explicit review of current server fields before retrying with the latest version. Network/server failures also require reconciliation because a response can be lost after a successful save. Cancel and route navigation use the existing unsaved-change confirmation.
+
+Successful saves refresh employee detail and mark the directory stale. Profile and pay saves share one record version, while salary history records only pay changes and may have nonconsecutive version numbers. The responsive form supports keyboard-accessible Material inputs, loading/retry states, catalog errors and server field errors.

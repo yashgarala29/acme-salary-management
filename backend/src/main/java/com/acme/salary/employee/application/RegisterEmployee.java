@@ -47,8 +47,7 @@ public class RegisterEmployee {
         }
 
         String displayName = strip(request.displayName());
-        if (displayName.isBlank() || displayName.codePointCount(0, displayName.length()) > 100
-                || displayName.indexOf(0) >= 0) {
+        if (!Employee.isValidDisplayName(displayName)) {
             errors.put("displayName", "Enter a name of 1 to 100 characters");
         }
         if (!Employee.supportsCountry(request.country())) {

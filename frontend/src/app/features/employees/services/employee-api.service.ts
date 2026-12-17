@@ -6,6 +6,7 @@ import { API_BASE_URL, buildApiUrl } from '../../../core/config/api.config';
 import { PageResponse } from '../../../core/http/pagination.model';
 import {
   Employee,
+  EditEmployeeProfileRequest,
   EmployeeSearchParams,
   RegisterEmployeeRequest,
   ReviseSalaryRequest,
@@ -58,6 +59,13 @@ export class EmployeeApiService {
   getEmployee(id: string): Observable<Employee> {
     return this.http.get<Employee>(
       buildApiUrl(this.apiBaseUrl, `/employees/${encodeURIComponent(id)}`),
+    );
+  }
+
+  updateEmployeeProfile(id: string, payload: EditEmployeeProfileRequest): Observable<Employee> {
+    return this.http.put<Employee>(
+      buildApiUrl(this.apiBaseUrl, `/employees/${encodeURIComponent(id)}/profile`),
+      payload,
     );
   }
 

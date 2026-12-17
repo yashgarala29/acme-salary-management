@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.acme.salary.employee.application.EmployeeValidationException;
+import com.acme.salary.employee.application.EditEmployee;
 import com.acme.salary.employee.application.GetEmployee;
 import com.acme.salary.employee.application.GetSalaryHistory;
 import com.acme.salary.employee.application.RegisterEmployee;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -31,14 +33,17 @@ class EmployeeController {
     private final SearchEmployees searchEmployees;
     private final ReviseSalary reviseSalary;
     private final GetSalaryHistory getSalaryHistory;
+    private final EditEmployee editEmployee;
 
     EmployeeController(RegisterEmployee registerEmployee, GetEmployee getEmployee,
-                       SearchEmployees searchEmployees, ReviseSalary reviseSalary, GetSalaryHistory getSalaryHistory) {
+                       SearchEmployees searchEmployees, ReviseSalary reviseSalary, GetSalaryHistory getSalaryHistory,
+                       EditEmployee editEmployee) {
         this.registerEmployee = registerEmployee;
         this.getEmployee = getEmployee;
         this.searchEmployees = searchEmployees;
         this.reviseSalary = reviseSalary;
         this.getSalaryHistory = getSalaryHistory;
+        this.editEmployee = editEmployee;
     }
 
     @GetMapping
@@ -56,6 +61,11 @@ class EmployeeController {
     @GetMapping("/{id}")
     EmployeeResponse get(@PathVariable("id") String id) {
         return EmployeeResponse.from(getEmployee.get(parseId(id)));
+    }
+
+    @PutMapping(path = "/{id}/profile", consumes = MediaType.APPLICATION_JSON_VALUE)
+    EmployeeResponse edit(@PathVariable("id") String id, @RequestBody EditEmployeeRequest request) {
+        return EmployeeResponse.from(editEmployee.edit(request.toCommand(parseId(id))));
     }
 
     @PostMapping(path = "/{id}/salary-revisions", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -32,6 +32,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'employees/:id/edit',
+        canDeactivate: [unsavedChangesGuard],
+        title: 'Edit employee | ACME Pay',
+        loadComponent: () =>
+          import('./features/employees/pages/employee-edit/employee-edit').then(
+            (m) => m.EmployeeEditPage,
+          ),
+      },
+      {
         path: 'employees/:id',
         canDeactivate: [unsavedChangesGuard],
         title: 'Employee details | ACME Pay',

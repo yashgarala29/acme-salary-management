@@ -81,3 +81,10 @@ export interface ReviseSalaryRequest {
   readonly reason: string;
   readonly expectedVersion: number;
 }
+
+export interface EditEmployeeProfileRequest {
+  readonly displayName: string;
+  readonly country: string;
+  readonly department: string;
+  readonly expectedVersion: number;
+}

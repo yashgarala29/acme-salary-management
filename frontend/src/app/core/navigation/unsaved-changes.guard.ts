@@ -22,7 +22,7 @@ export const unsavedChangesGuard: CanDeactivateFn<HasUnsavedChanges> = (componen
   const dialog = inject(MatDialog);
   const data: ConfirmLeaveDialogData = {
     title: 'Discard unsaved changes?',
-    message: 'You have unsaved salary changes that will be lost if you leave this page.',
+    message: 'You have unsaved changes that will be lost if you leave this page.',
     stayLabel: 'Keep editing',
     leaveLabel: 'Discard changes',
   };

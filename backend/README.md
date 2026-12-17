@@ -376,3 +376,24 @@ WHERE version = 1
 GROUP BY changed_by
 ORDER BY changed_by;
 ```
+
+## Edit an employee profile
+
+Send an HR bearer token with `PUT /api/v1/employees/{id}/profile`.
+
+```json
+{
+  "displayName": "Riya Sharma",
+  "country": "US",
+  "department": "OPS",
+  "expectedVersion": 1
+}
+```
+
+All three profile fields and a positive integer expectedVersion are required. The name is stripped and validated using the same 1-to-100 Unicode-character rule as registration. Country and department use exact catalog codes. Country remains independent of the existing pay currency.
+
+A successful edit returns HTTP 200 with the complete EmployeeResponse, an updated UTC timestamp and the Hibernate-incremented record version. ID, employee code, currency, salary and creation timestamp remain unchanged. A matching unchanged normalized profile returns the current record without advancing its version or timestamp.
+
+Profile edits and salary revisions share the employee version. A stale request returns 409 STALE_VERSION, including a concurrent profile-versus-salary change. Reload the current record and explicitly review a retained draft before resubmitting. Missing employees return 404, invalid fields/UUIDs return field-specific 400 errors, anonymous requests return 401 and non-HR callers receive 403.
+
+Profile edits update current directory and reporting membership immediately. They do not insert a salary-history event or alter existing events. Consequently salary-history versions can have gaps. For example a profile edit can produce record version 2, followed by a salary revision at version 3, while salary history contains versions 3 and 1. History totals count actual salary events. This increment does not introduce separate profile audit history.

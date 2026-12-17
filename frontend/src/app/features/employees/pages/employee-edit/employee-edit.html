@@ -1,0 +1,123 @@
+<section class="acme-page edit-page" aria-labelledby="edit-heading">
+  <header class="acme-page-header">
+    <h1 id="edit-heading" class="acme-page-title">Edit employee</h1>
+  </header>
+  @if (loading()) {
+    <div class="acme-surface-card edit-card" role="status">Loading employee details...</div>
+  } @else if (loadError(); as message) {
+    <div class="acme-surface-card edit-card" role="alert">
+      <p>{{ message }}</p>
+      <button mat-stroked-button type="button" (click)="reload()">Retry</button>
+      <a mat-button routerLink="/employees">Back to employees</a>
+    </div>
+  } @else if (employee(); as emp) {
+    <section class="acme-surface-card edit-card">
+      <p>
+        Employee code <strong>{{ emp.employeeCode }}</strong> · Pay currency
+        <strong>{{ emp.currency }}</strong>
+      </p>
+      <p class="edit-note">
+        Update profile details here. To change pay, use the salary revision form on the employee
+        detail page.
+      </p>
+      @if (catalogStore.loading()) {
+        <p role="status">Loading available countries and departments...</p>
+      }
+      @if (catalogStore.error(); as message) {
+        <div class="acme-alert acme-alert--error" role="alert">
+          {{ message }}
+          <button mat-button type="button" (click)="catalogStore.retry()">Retry catalogs</button>
+        </div>
+      }
+      @if (formError(); as message) {
+        <div class="acme-alert acme-alert--error" role="alert">{{ message }}</div>
+      }
+      @if (needsReview()) {
+        <section class="review-panel" aria-labelledby="review-heading">
+          <h2 id="review-heading">Review the latest record before saving</h2>
+          <p>
+            Your draft has been kept. Compare it with the current server record before submitting
+            again.
+          </p>
+          @if (refreshing()) {
+            <p role="status">Loading latest profile...</p>
+          }
+          @if (latest(); as current) {
+            <dl>
+              <dt>Current name</dt>
+              <dd>{{ current.displayName }}</dd>
+              <dt>Current country</dt>
+              <dd>{{ catalogStore.countryLabel(current.country) }}</dd>
+              <dt>Current department</dt>
+              <dd>{{ catalogStore.departmentLabel(current.department) }}</dd>
+              <dt>Current record version</dt>
+              <dd>{{ current.version }}</dd>
+            </dl>
+            <button mat-stroked-button type="button" (click)="keepDraftWithLatestVersion()">
+              Keep my draft and use latest version
+            </button>
+            <button mat-button type="button" (click)="reload()">Discard draft and reload</button>
+          } @else {
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="refreshing()"
+              (click)="refreshLatest()"
+            >
+              Reload latest profile
+            </button>
+          }
+        </section>
+      }
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+        <fieldset [disabled]="submitting()">
+          <legend class="cdk-visually-hidden">Employee profile</legend>
+          <mat-form-field appearance="outline">
+            <mat-label>Full name</mat-label>
+            <input matInput formControlName="displayName" autocomplete="name" />
+            <mat-hint>Up to 100 characters</mat-hint>
+            @if (fieldError('displayName'); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+          <div class="edit-grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Country</mat-label>
+              <mat-select formControlName="country">
+                @for (item of catalogStore.countries(); track item.code) {
+                  <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+                }
+              </mat-select>
+              @if (fieldError('country'); as message) {
+                <mat-error>{{ message }}</mat-error>
+              }
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Department</mat-label>
+              <mat-select formControlName="department">
+                @for (item of catalogStore.departments(); track item.code) {
+                  <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+                }
+              </mat-select>
+              @if (fieldError('department'); as message) {
+                <mat-error>{{ message }}</mat-error>
+              }
+            </mat-form-field>
+          </div>
+          <div class="edit-actions">
+            <a mat-stroked-button [routerLink]="['/employees', emp.id]">Cancel</a>
+            <button
+              mat-flat-button
+              type="submit"
+              [disabled]="
+                submitting() || needsReview() || catalogStore.loading() || !!catalogStore.error()
+              "
+            >
+              {{ submitting() ? 'Saving...' : 'Save employee' }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+  }
+</section>

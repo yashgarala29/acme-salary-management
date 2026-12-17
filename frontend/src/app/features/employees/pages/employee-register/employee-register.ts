@@ -18,6 +18,10 @@ import { classifyHttpError } from '../../../../core/http/http-error.util';
 import { HasUnsavedChanges } from '../../../../core/navigation/unsaved-changes.guard';
 import { formatMoney, salaryAmountValidator } from '../../../../shared/money/decimal-money';
 import { RegisterEmployeeRequest } from '../../models/employee.models';
+import {
+  displayNameValidator,
+  requiredCatalogValidator,
+} from '../../validators/employee-profile.validators';
 import { DirectoryStateService } from '../../services/directory-state.service';
 import { EmployeeApiService } from '../../services/employee-api.service';
 
@@ -34,30 +38,6 @@ function employeeCodeValidator(control: AbstractControl<string>): ValidationErro
     };
   }
   return null;
-}
-
-function displayNameValidator(control: AbstractControl<string>): ValidationErrors | null {
-  const raw = control.value ?? '';
-  if (raw.includes('\0')) {
-    return { message: 'Display name contains unsupported characters' };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { message: 'Employee name is required' };
-  }
-  if ([...trimmed].length > 100) {
-    return { message: 'Employee name must be at most 100 characters' };
-  }
-  return null;
-}
-
-function requiredCatalogValidator(label: string) {
-  return (control: AbstractControl<string>): ValidationErrors | null => {
-    if (!control.value || !control.value.trim()) {
-      return { message: `${label} is required` };
-    }
-    return null;
-  };
 }
 
 @Component({

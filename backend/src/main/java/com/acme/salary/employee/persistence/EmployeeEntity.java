@@ -81,4 +81,11 @@ public class EmployeeEntity {
         annualSalaryMinor = salary.minorUnits();
         updatedAt = timestamp.toString();
     }
+
+    public void editProfile(String name, String country, String department, Instant timestamp) {
+        displayName = name;
+        countryCode = country;
+        departmentCode = department;
+        updatedAt = timestamp.toString();
+    }
 }

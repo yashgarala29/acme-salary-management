@@ -83,6 +83,8 @@
         </div>
       </dl>
 
+      <a mat-stroked-button [routerLink]="['/employees', emp.id, 'edit']">Edit employee</a>
+
       <div class="revision-section">
         <app-salary-revision-panel
           [employee]="emp"

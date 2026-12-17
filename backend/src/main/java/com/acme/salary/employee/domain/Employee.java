@@ -14,6 +14,11 @@ public record Employee(
         Instant createdAt,
         Instant updatedAt) {
 
+    public static boolean isValidDisplayName(String name) {
+        return name != null && !name.isBlank() && name.codePointCount(0, name.length()) <= 100
+                && name.indexOf(0) < 0;
+    }
+
     public static boolean supportsCountry(String country) {
         return SupportedCountry.supports(country);
     }
