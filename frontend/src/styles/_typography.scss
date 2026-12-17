@@ -1,0 +1,21 @@
+:root {
+  --acme-font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --acme-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  --acme-text-xs: 0.75rem;
+  --acme-text-sm: 0.875rem;
+  --acme-text-base: 1rem;
+  --acme-text-lg: 1.125rem;
+  --acme-text-xl: 1.375rem;
+  --acme-text-2xl: 1.75rem;
+
+  --acme-leading-tight: 1.25;
+  --acme-leading-normal: 1.5;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

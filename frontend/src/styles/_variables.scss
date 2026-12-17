@@ -1,0 +1,36 @@
+:root {
+  --acme-color-primary: #4f46e5;
+  --acme-color-primary-hover: #4338ca;
+  --acme-color-primary-tint: #eef2ff;
+  --acme-color-bg: #f8fafc;
+  --acme-color-surface: #ffffff;
+  --acme-color-surface-subtle: #f1f5f9;
+  --acme-color-text: #0f172a;
+  --acme-color-text-secondary: #475569;
+  --acme-color-border: #e2e8f0;
+  --acme-color-border-strong: #cbd5e1;
+  --acme-color-success: #15803d;
+  --acme-color-success-bg: #f0fdf4;
+  --acme-color-success-border: #bbf7d0;
+  --acme-color-warning: #b45309;
+  --acme-color-warning-bg: #fffbeb;
+  --acme-color-warning-border: #fde68a;
+  --acme-color-error: #dc2626;
+  --acme-color-error-bg: #fef2f2;
+  --acme-color-error-border: #fecaca;
+
+  --acme-space-1: 0.25rem;
+  --acme-space-2: 0.5rem;
+  --acme-space-3: 0.75rem;
+  --acme-space-4: 1rem;
+  --acme-space-5: 1.5rem;
+  --acme-space-6: 2rem;
+
+  --acme-radius-sm: 6px;
+  --acme-radius-md: 8px;
+  --acme-radius-lg: 12px;
+
+  --acme-shadow-subtle: 0 1px 2px rgb(15 23 42 / 0.05);
+  --acme-focus-ring: 0 0 0 3px rgb(79 70 229 / 0.28);
+  --acme-content-max-width: 1320px;
+}
