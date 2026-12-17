@@ -1,0 +1,346 @@
+<section class="acme-page" aria-labelledby="directory-heading">
+  <header class="acme-page-header">
+    <div class="acme-page-title-group">
+      <h1 id="directory-heading" class="acme-page-title">Employees</h1>
+      @if (rangeSummary(); as countText) {
+        <span class="acme-page-count tabular-nums" data-testid="directory-count">
+          {{ countText }}
+        </span>
+      }
+    </div>
+
+    <a mat-flat-button color="primary" routerLink="/employees/new" class="add-employee-btn">
+      Add employee
+    </a>
+  </header>
+
+  <section class="acme-surface-card filter-panel" aria-label="Employee search and filters">
+    <form class="filter-grid" [formGroup]="filterForm" (submit)="$event.preventDefault()">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="filter-field filter-search"
+      >
+        <mat-label>Search name or code</mat-label>
+        <input
+          matInput
+          formControlName="q"
+          maxlength="100"
+          autocomplete="off"
+          placeholder="Name or employee code"
+        />
+        @if (filterForm.controls.q.value) {
+          <button
+            matSuffix
+            mat-icon-button
+            type="button"
+            aria-label="Clear search query"
+            (click)="removeFilter('q')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M18 6L6 18M6 6l12 12"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-field">
+        <mat-label>Country</mat-label>
+        <mat-select formControlName="country" (selectionChange)="onCountryChange($event.value)">
+          <mat-option value="">All countries</mat-option>
+          @for (item of catalogStore.countries(); track item.code) {
+            <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-field">
+        <mat-label>Department</mat-label>
+        <mat-select
+          formControlName="department"
+          (selectionChange)="onDepartmentChange($event.value)"
+        >
+          <mat-option value="">All departments</mat-option>
+          @for (item of catalogStore.departments(); track item.code) {
+            <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-field">
+        <mat-label>Currency</mat-label>
+        <mat-select formControlName="currency" (selectionChange)="onCurrencyChange($event.value)">
+          <mat-option value="">All currencies</mat-option>
+          @for (item of catalogStore.currencies(); track item.code) {
+            <mat-option [value]="item.code">{{ item.code }} — {{ item.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-field">
+        <mat-label>Min pay</mat-label>
+        <input
+          matInput
+          formControlName="minSalary"
+          inputmode="decimal"
+          autocomplete="off"
+          placeholder="0.00"
+        />
+        @if (hasCurrencySelected()) {
+          <span matTextSuffix class="currency-suffix">{{ state().currency }}</span>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-field">
+        <mat-label>Max pay</mat-label>
+        <input
+          matInput
+          formControlName="maxSalary"
+          inputmode="decimal"
+          autocomplete="off"
+          placeholder="0.00"
+        />
+        @if (hasCurrencySelected()) {
+          <span matTextSuffix class="currency-suffix">{{ state().currency }}</span>
+        }
+      </mat-form-field>
+    </form>
+
+    @if (!hasCurrencySelected()) {
+      <p class="filter-hint" id="salary-bound-hint">
+        Select a currency to filter by minimum or maximum annual base pay or to sort by pay.
+      </p>
+    }
+
+    @if (salaryControlError('minSalary') || salaryControlError('maxSalary') || salaryOrderError()) {
+      <div class="acme-alert acme-alert--error filter-validation-banner" role="alert">
+        <span>
+          {{
+            salaryOrderError() ?? salaryControlError('minSalary') ?? salaryControlError('maxSalary')
+          }}
+        </span>
+      </div>
+    }
+
+    @if (activeFilterPills().length > 0) {
+      <div class="active-filters" aria-label="Applied filters">
+        <span class="active-filters-label">Applied:</span>
+        @for (pill of activeFilterPills(); track pill.key) {
+          <button
+            type="button"
+            class="filter-pill"
+            (click)="removeFilter(pill.key)"
+            [attr.aria-label]="'Remove filter ' + pill.label"
+          >
+            <span>{{ pill.label }}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        }
+        <button mat-button type="button" class="clear-all-btn" (click)="clearAllFilters()">
+          Clear all
+        </button>
+      </div>
+    }
+  </section>
+
+  @if (error(); as errMessage) {
+    <div class="acme-alert acme-alert--error directory-alert" role="alert">
+      <span>Could not load employee directory: {{ errMessage }}</span>
+      <button mat-stroked-button type="button" (click)="retrySearch()">Retry</button>
+    </div>
+  }
+
+  @if (loading() && !pageData()) {
+    <div class="acme-surface-card state-box" role="status">Loading employees…</div>
+  } @else if (pageData(); as data) {
+    @if (data.totalElements === 0) {
+      <div class="acme-surface-card state-box">
+        @if (activeFilterPills().length > 0) {
+          <p class="state-title">No employees match the current filters.</p>
+          <p class="state-copy">Adjust your search criteria or clear active filters.</p>
+          <button mat-stroked-button type="button" (click)="clearAllFilters()">
+            Clear filters
+          </button>
+        } @else {
+          <p class="state-title">No employees registered yet.</p>
+          <p class="state-copy">Add the first employee record to start tracking annual base pay.</p>
+          <a mat-flat-button color="primary" routerLink="/employees/new">Add employee</a>
+        }
+      </div>
+    } @else if (isOutOfRangePage()) {
+      <div class="acme-surface-card state-box">
+        <p class="state-title">Page {{ formatCount(data.page + 1) }} is out of range.</p>
+        <p class="state-copy">
+          There are {{ formatCount(data.totalElements) }} matching employees across
+          {{ formatCount(data.totalPages) }} pages.
+        </p>
+        <div class="state-actions">
+          <button mat-flat-button color="primary" type="button" (click)="goToLastAvailablePage()">
+            Go to last page
+          </button>
+          <button mat-stroked-button type="button" (click)="goToPage(0)">First page</button>
+        </div>
+      </div>
+    } @else {
+      <section class="acme-surface-card directory-results" [attr.aria-busy]="loading()">
+        <div class="acme-table-scroll desktop-table">
+          <table class="acme-data-table" aria-label="Employees table">
+            <thead>
+              <tr>
+                <th [attr.aria-sort]="ariaSort('employeeCode')">
+                  <button type="button" class="sort-btn" (click)="onSort('employeeCode')">
+                    Code
+                    @if (state().sort === 'employeeCode') {
+                      <span class="sort-indicator" aria-hidden="true">
+                        {{ state().direction === 'ASC' ? '↑' : '↓' }}
+                      </span>
+                    }
+                  </button>
+                </th>
+                <th [attr.aria-sort]="ariaSort('displayName')">
+                  <button type="button" class="sort-btn" (click)="onSort('displayName')">
+                    Employee
+                    @if (state().sort === 'displayName') {
+                      <span class="sort-indicator" aria-hidden="true">
+                        {{ state().direction === 'ASC' ? '↑' : '↓' }}
+                      </span>
+                    }
+                  </button>
+                </th>
+                <th [attr.aria-sort]="ariaSort('country')">
+                  <button type="button" class="sort-btn" (click)="onSort('country')">
+                    Country
+                    @if (state().sort === 'country') {
+                      <span class="sort-indicator" aria-hidden="true">
+                        {{ state().direction === 'ASC' ? '↑' : '↓' }}
+                      </span>
+                    }
+                  </button>
+                </th>
+                <th [attr.aria-sort]="ariaSort('department')">
+                  <button type="button" class="sort-btn" (click)="onSort('department')">
+                    Department
+                    @if (state().sort === 'department') {
+                      <span class="sort-indicator" aria-hidden="true">
+                        {{ state().direction === 'ASC' ? '↑' : '↓' }}
+                      </span>
+                    }
+                  </button>
+                </th>
+                <th>Currency</th>
+                <th class="num" [attr.aria-sort]="ariaSort('annualAmount')">
+                  <button
+                    type="button"
+                    class="sort-btn sort-btn--num"
+                    [disabled]="!hasCurrencySelected()"
+                    [title]="
+                      hasCurrencySelected()
+                        ? 'Sort by annual base pay'
+                        : 'Select a currency filter before sorting by pay'
+                    "
+                    (click)="onSort('annualAmount')"
+                  >
+                    Annual base pay
+                    @if (state().sort === 'annualAmount') {
+                      <span class="sort-indicator" aria-hidden="true">
+                        {{ state().direction === 'ASC' ? '↑' : '↓' }}
+                      </span>
+                    }
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (emp of data.items; track emp.id) {
+                <tr>
+                  <td class="code-cell tabular-nums">{{ emp.employeeCode }}</td>
+                  <td class="name-cell">
+                    <a
+                      class="employee-link"
+                      [routerLink]="['/employees', emp.id]"
+                      [queryParams]="directoryState.toPublicQueryParams()"
+                    >
+                      {{ emp.displayName }}
+                    </a>
+                  </td>
+                  <td>{{ catalogStore.countryLabel(emp.country) }}</td>
+                  <td>{{ catalogStore.departmentLabel(emp.department) }}</td>
+                  <td class="currency-cell">{{ emp.currency }}</td>
+                  <td class="num">{{ emp.annualAmount | decimalMoney: emp.currency }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <ul class="mobile-cards" aria-label="Employees list">
+          @for (emp of data.items; track emp.id) {
+            <li class="mobile-card">
+              <div class="mobile-card-top">
+                <a
+                  class="employee-link"
+                  [routerLink]="['/employees', emp.id]"
+                  [queryParams]="directoryState.toPublicQueryParams()"
+                >
+                  {{ emp.displayName }}
+                </a>
+                <span class="code-badge tabular-nums">{{ emp.employeeCode }}</span>
+              </div>
+              <div class="mobile-card-meta">
+                <span>{{ catalogStore.countryLabel(emp.country) }}</span>
+                <span>{{ catalogStore.departmentLabel(emp.department) }}</span>
+                <span>{{ emp.currency }}</span>
+              </div>
+              <div class="mobile-card-pay tabular-nums">
+                {{ emp.annualAmount | decimalMoney: emp.currency }}
+              </div>
+            </li>
+          }
+        </ul>
+
+        <footer class="pagination-bar">
+          <div class="pagination-size">
+            <label for="directory-page-size">Rows per page</label>
+            <select
+              id="directory-page-size"
+              class="native-select"
+              [value]="state().size"
+              (change)="onPageSizeChange(+$any($event.target).value)"
+            >
+              @for (option of pageSizeOptions; track option) {
+                <option [value]="option" [selected]="option === state().size">{{ option }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="pagination-controls">
+            <span class="pagination-status tabular-nums">
+              Page {{ formatCount(data.page + 1) }} of {{ formatCount(data.totalPages) }}
+            </span>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="!data.hasPrevious || loading()"
+              (click)="goToPage(data.page - 1)"
+            >
+              Previous
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="!data.hasNext || loading()"
+              (click)="goToPage(data.page + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      </section>
+    }
+  }
+</section>
