@@ -1,0 +1,188 @@
+<section class="acme-page" aria-labelledby="reports-heading">
+  <header class="acme-page-header">
+    <div class="acme-page-title-group">
+      <h1 id="reports-heading" class="acme-page-title">Pay summary</h1>
+      @if (summary()) {
+        <span class="acme-page-count tabular-nums" data-testid="report-headcount">
+          {{ formatCount(totalHeadcount()) }}
+          {{ totalHeadcount() === 1 ? 'employee' : 'employees' }} in scope
+        </span>
+      }
+    </div>
+  </header>
+
+  <section class="acme-surface-card report-controls" aria-label="Report scope filters">
+    <form class="report-filter-grid" [formGroup]="filterForm" (submit)="$event.preventDefault()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Country</mat-label>
+        <mat-select formControlName="country" (selectionChange)="onFilterChange()">
+          <mat-option value="">All countries</mat-option>
+          @for (item of catalogStore.countries(); track item.code) {
+            <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Department</mat-label>
+        <mat-select formControlName="department" (selectionChange)="onFilterChange()">
+          <mat-option value="">All departments</mat-option>
+          @for (item of catalogStore.departments(); track item.code) {
+            <mat-option [value]="item.code">{{ item.label }} ({{ item.code }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Currency</mat-label>
+        <mat-select formControlName="currency" (selectionChange)="onFilterChange()">
+          <mat-option value="">All currencies</mat-option>
+          @for (item of catalogStore.currencies(); track item.code) {
+            <mat-option [value]="item.code">{{ item.code }} — {{ item.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (hasActiveFilters()) {
+        <button mat-stroked-button type="button" class="clear-scope-btn" (click)="clearFilters()">
+          Clear filters
+        </button>
+      }
+    </form>
+
+    <div class="scope-meta">
+      <p class="scope-line">
+        <strong>Active scope:</strong>
+        <span data-testid="report-scope-text">{{ scopeSummaryText() }}</span>
+      </p>
+      <p class="methodology-note">
+        Figures reflect <strong>Annual base pay</strong>. Each employee contributes their current
+        annual base pay once in their pay currency; totals and averages are never converted or
+        combined across currencies.
+      </p>
+    </div>
+  </section>
+
+  @if (error(); as errMsg) {
+    <div class="acme-alert acme-alert--error" role="alert">
+      <span>Could not load pay summary report: {{ errMsg }}</span>
+      <button mat-stroked-button type="button" (click)="retry()">Retry</button>
+    </div>
+  }
+
+  @if (loading() && !summary()) {
+    <div class="acme-surface-card report-state" role="status">Loading pay summary…</div>
+  } @else if (summary(); as report) {
+    @if (report.groups.length === 0) {
+      <div class="acme-surface-card report-state">
+        <p class="state-title">No compensation records match this scope.</p>
+        <p class="state-copy">
+          @if (hasActiveFilters()) {
+            Clear filters to inspect compensation across the wider organization.
+          } @else {
+            Register employees in the directory to generate a pay summary by currency.
+          }
+        </p>
+        @if (hasActiveFilters()) {
+          <button mat-stroked-button type="button" (click)="clearFilters()">Clear filters</button>
+        } @else {
+          <a mat-flat-button color="primary" routerLink="/employees/new">Add employee</a>
+        }
+      </div>
+    } @else {
+      <section class="acme-surface-card report-results" [attr.aria-busy]="loading()">
+        <div class="acme-table-scroll desktop-report">
+          <table class="acme-data-table" aria-label="Pay summary by currency">
+            <thead>
+              <tr>
+                <th>Currency</th>
+                <th class="num">Employees</th>
+                <th class="num">Total annual pay</th>
+                <th class="num">Minimum pay</th>
+                <th class="num">Average pay</th>
+                <th class="num">Maximum pay</th>
+                <th class="num">Directory</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (group of report.groups; track group.currency) {
+                <tr>
+                  <td>
+                    <span class="currency-code">{{ group.currency }}</span>
+                    <span class="currency-name">{{
+                      catalogStore.currencyLabel(group.currency)
+                    }}</span>
+                  </td>
+                  <td class="num">{{ formatCount(group.employeeCount) }}</td>
+                  <td class="num">
+                    <strong>{{ group.totalAnnualPay | decimalMoney: group.currency }}</strong>
+                  </td>
+                  <td class="num">{{ group.minAnnualPay | decimalMoney: group.currency }}</td>
+                  <td class="num">{{ group.averageAnnualPay | decimalMoney: group.currency }}</td>
+                  <td class="num">{{ group.maxAnnualPay | decimalMoney: group.currency }}</td>
+                  <td class="num">
+                    <button mat-stroked-button type="button" (click)="viewEmployeesForGroup(group)">
+                      View employees
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <ul class="mobile-report" aria-label="Pay summary groups">
+          @for (group of report.groups; track group.currency) {
+            <li class="mobile-group-card">
+              <div class="mobile-group-top">
+                <div>
+                  <span class="currency-code">{{ group.currency }}</span>
+                  <span class="currency-name">{{
+                    catalogStore.currencyLabel(group.currency)
+                  }}</span>
+                </div>
+                <span class="acme-page-count tabular-nums">
+                  {{ formatCount(group.employeeCount) }}
+                  {{ group.employeeCount === 1 ? 'employee' : 'employees' }}
+                </span>
+              </div>
+
+              <dl class="mobile-metrics">
+                <div>
+                  <dt>Total annual pay</dt>
+                  <dd class="tabular-nums">
+                    <strong>{{ group.totalAnnualPay | decimalMoney: group.currency }}</strong>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Average pay</dt>
+                  <dd class="tabular-nums">
+                    {{ group.averageAnnualPay | decimalMoney: group.currency }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Minimum pay</dt>
+                  <dd class="tabular-nums">
+                    {{ group.minAnnualPay | decimalMoney: group.currency }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Maximum pay</dt>
+                  <dd class="tabular-nums">
+                    {{ group.maxAnnualPay | decimalMoney: group.currency }}
+                  </dd>
+                </div>
+              </dl>
+
+              <div class="mobile-group-action">
+                <button mat-stroked-button type="button" (click)="viewEmployeesForGroup(group)">
+                  View employees
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</section>

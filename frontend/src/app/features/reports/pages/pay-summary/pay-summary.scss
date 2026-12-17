@@ -1,0 +1,121 @@
+.report-controls {
+  padding: var(--acme-space-4);
+  margin-bottom: var(--acme-space-4);
+}
+
+.report-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr)) auto;
+  gap: var(--acme-space-3);
+  align-items: center;
+}
+
+.clear-scope-btn {
+  justify-self: start;
+}
+
+.scope-meta {
+  margin-top: var(--acme-space-3);
+  padding-top: var(--acme-space-3);
+  border-top: 1px solid var(--acme-color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-1);
+}
+
+.scope-line,
+.methodology-note {
+  margin: 0;
+  font-size: var(--acme-text-sm);
+  color: var(--acme-color-text-secondary);
+}
+
+.scope-line strong,
+.methodology-note strong {
+  color: var(--acme-color-text);
+}
+
+.currency-code {
+  font-weight: 700;
+  color: var(--acme-color-text);
+  margin-right: var(--acme-space-2);
+}
+
+.currency-name {
+  color: var(--acme-color-text-secondary);
+  font-size: var(--acme-text-xs);
+}
+
+.report-state {
+  padding: var(--acme-space-6);
+  text-align: center;
+}
+
+.state-title {
+  margin: 0 0 var(--acme-space-1);
+  font-weight: 600;
+}
+
+.state-copy {
+  margin: 0 0 var(--acme-space-4);
+  color: var(--acme-color-text-secondary);
+  font-size: var(--acme-text-sm);
+}
+
+.mobile-report {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mobile-group-card {
+  padding: var(--acme-space-4);
+  border-bottom: 1px solid var(--acme-color-border);
+}
+
+.mobile-group-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--acme-space-2);
+  margin-bottom: var(--acme-space-3);
+}
+
+.mobile-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--acme-space-3);
+  margin: 0 0 var(--acme-space-3);
+
+  dt {
+    font-size: var(--acme-text-xs);
+    color: var(--acme-color-text-secondary);
+  }
+
+  dd {
+    margin: 0.15rem 0 0;
+    font-size: var(--acme-text-sm);
+  }
+}
+
+.mobile-group-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .report-filter-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .desktop-report {
+    display: none;
+  }
+
+  .mobile-report {
+    display: block;
+  }
+}
