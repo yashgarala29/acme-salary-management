@@ -1,0 +1,97 @@
+<a class="acme-skip-link" href="#main-content">Skip to main content</a>
+
+<header class="shell-header">
+  <div class="shell-header-inner">
+    <div class="shell-brand-group">
+      <a class="shell-brand" routerLink="/employees">ACME Pay</a>
+
+      <nav class="shell-nav shell-nav--desktop" aria-label="Primary navigation">
+        <a
+          class="shell-nav-link"
+          routerLink="/employees"
+          routerLinkActive="is-active"
+          [routerLinkActiveOptions]="{ exact: false }"
+        >
+          Employees
+        </a>
+        <a class="shell-nav-link" routerLink="/reports" routerLinkActive="is-active">
+          Pay summary
+        </a>
+      </nav>
+    </div>
+
+    <div class="shell-account-group">
+      <span class="shell-actor" title="Signed-in HR account">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx="12" cy="7" r="4" stroke="currentColor" stroke-width="1.8" />
+        </svg>
+        <span>{{ authStore.actor() }}</span>
+      </span>
+
+      <button
+        mat-stroked-button
+        type="button"
+        class="shell-signout"
+        (click)="signOut()"
+        [disabled]="authStore.loggingOut()"
+      >
+        Sign out
+      </button>
+
+      <button
+        mat-icon-button
+        type="button"
+        class="shell-menu-toggle"
+        (click)="toggleMobileMenu()"
+        aria-controls="mobile-nav-drawer"
+        [attr.aria-expanded]="mobileMenuOpen()"
+        aria-label="Toggle navigation menu"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M3 6h18M3 12h18M3 18h18"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  @if (mobileMenuOpen()) {
+    <nav id="mobile-nav-drawer" class="shell-mobile-drawer" aria-label="Mobile navigation">
+      <a class="shell-mobile-link" routerLink="/employees" routerLinkActive="is-active">
+        Employees
+      </a>
+      <a class="shell-mobile-link" routerLink="/reports" routerLinkActive="is-active">
+        Pay summary
+      </a>
+      <div class="shell-mobile-meta">
+        <span
+          >Signed in as <strong>{{ authStore.actor() }}</strong></span
+        >
+        <button mat-stroked-button type="button" (click)="signOut()">Sign out</button>
+      </div>
+    </nav>
+  }
+</header>
+
+<main id="main-content" class="shell-main" tabindex="-1">
+  @if (catalogStore.error(); as catalogError) {
+    <div class="acme-page">
+      <div class="acme-alert acme-alert--error" role="alert">
+        <span>Reference catalogs failed to load: {{ catalogError }}</span>
+        <button mat-stroked-button type="button" (click)="catalogStore.retry()">Retry</button>
+      </div>
+    </div>
+  }
+  <router-outlet />
+</main>
