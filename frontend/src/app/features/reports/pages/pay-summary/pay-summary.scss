@@ -35,6 +35,10 @@
   color: var(--acme-color-text);
 }
 
+.scope-line strong {
+  margin-right: var(--acme-space-1);
+}
+
 .currency-code {
   font-weight: 700;
   color: var(--acme-color-text);

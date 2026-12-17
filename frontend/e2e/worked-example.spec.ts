@@ -95,7 +95,7 @@ test.describe('ACME Pay worked example and core HR journey', () => {
     // Open IND-001 from directory and revise INR 600,000.00 -> 720,000.00
     await page.getByRole('link', { name: 'Employees', exact: true }).click();
     await expect(page.getByTestId('directory-count')).toContainText('3');
-    await page.getByRole('link', { name: 'Aarav Patel' }).click();
+    await page.getByRole('link', { name: 'Aarav Patel', exact: true }).click();
     await expect(page).toHaveURL(/\/employees\/[0-9a-f-]+$/);
 
     await page.getByRole('button', { name: 'Revise salary' }).click();
