@@ -2,8 +2,10 @@ import { Location } from '@angular/common';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { of } from 'rxjs';
 
 import { App } from './app';
 import { routes } from './app.routes';
@@ -176,6 +178,41 @@ describe('App foundation, guards, and routing', () => {
     expect(title.getTitle()).toBe('Page not found | ACME Pay');
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe(
       'Page not found',
+    );
+  });
+
+  it('prompts on unsaved changes before leaving registration and supports /access-denied', async () => {
+    signInInMemory();
+    const fixture = TestBed.createComponent(App);
+    const dialog = TestBed.inject(MatDialog);
+    const openSpy = vi
+      .spyOn(dialog, 'open')
+      .mockReturnValue({ afterClosed: () => of(false) } as MatDialogRef<unknown, boolean>);
+
+    await router.navigateByUrl('/employees/new');
+    await fixture.whenStable();
+    flushShellCatalogs();
+    fixture.detectChanges();
+
+    const codeInput = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[formControlName="employeeCode"]',
+    )!;
+    codeInput.value = 'EMP-DIRTY';
+    codeInput.dispatchEvent(new Event('input'));
+
+    await router.navigateByUrl('/access-denied');
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(location.path()).toBe('/employees/new');
+
+    openSpy.mockReturnValue({ afterClosed: () => of(true) } as MatDialogRef<unknown, boolean>);
+    await router.navigateByUrl('/access-denied');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(location.path()).toBe('/access-denied');
+    expect(title.getTitle()).toBe('Access denied | ACME Pay');
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe(
+      'Access denied',
     );
   });
 });

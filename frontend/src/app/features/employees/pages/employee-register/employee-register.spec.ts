@@ -158,4 +158,32 @@ describe('EmployeeRegisterPage', () => {
     expect(directoryState.state().q).toBe('ENG-503');
     expect(navSpy).toHaveBeenCalledWith(['/employees']);
   });
+
+  it('rejects zero, negative, scientific salary values, invalid codes, and oversized names while tracking unsaved changes', () => {
+    expect(component.hasUnsavedChanges()).toBe(false);
+    component.form.markAsDirty();
+    expect(component.hasUnsavedChanges()).toBe(true);
+
+    component.form.setValue({
+      employeeCode: 'bad code!',
+      displayName: 'A'.repeat(101),
+      country: '',
+      department: '',
+      currency: '',
+      annualAmount: '0.00',
+    });
+    component.form.markAllAsTouched();
+
+    expect(component.fieldError('employeeCode')).toContain('uppercase letters');
+    expect(component.fieldError('displayName')).toContain('100 characters');
+    expect(component.fieldError('country')).toContain('Country is required');
+    expect(component.fieldError('annualAmount')).toContain('0.01');
+
+    for (const invalidPay of ['-10.00', '1e6', 'abc']) {
+      component.form.controls.annualAmount.setValue(invalidPay);
+      expect(component.form.controls.annualAmount.valid).toBe(false);
+    }
+    component.form.controls.annualAmount.setValue('0.01');
+    expect(component.form.controls.annualAmount.valid).toBe(true);
+  });
 });

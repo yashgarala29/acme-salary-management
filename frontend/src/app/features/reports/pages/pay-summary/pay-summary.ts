@@ -72,6 +72,16 @@ export class PaySummaryPage implements OnInit {
     return groups.reduce((acc, group) => acc + group.employeeCount, 0);
   });
 
+  readonly representedCurrenciesCount = computed(() => this.summary()?.groups.length ?? 0);
+
+  headcountSharePercent(count: number): number {
+    const total = this.totalHeadcount();
+    if (total <= 0) {
+      return 0;
+    }
+    return Math.round((count / total) * 100);
+  }
+
   readonly scopeSummaryText = computed(() => {
     const scope = this.appliedScope();
     const countryPart = scope.country

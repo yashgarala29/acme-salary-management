@@ -7,6 +7,10 @@
           {{ formatCount(totalHeadcount()) }}
           {{ totalHeadcount() === 1 ? 'employee' : 'employees' }} in scope
         </span>
+        <span class="acme-page-count tabular-nums" data-testid="report-currencies">
+          {{ representedCurrenciesCount() }}
+          {{ representedCurrenciesCount() === 1 ? 'currency' : 'currencies' }} represented
+        </span>
       }
     </div>
   </header>
@@ -178,6 +182,39 @@
                 <button mat-stroked-button type="button" (click)="viewEmployeesForGroup(group)">
                   View employees
                 </button>
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section
+        class="acme-surface-card headcount-breakdown"
+        aria-labelledby="headcount-breakdown-heading"
+      >
+        <div class="breakdown-header">
+          <h2 id="headcount-breakdown-heading" class="breakdown-title">
+            Headcount distribution by currency
+          </h2>
+          <span class="breakdown-subtitle">
+            Employee counts only; pay totals remain strictly separated by currency
+          </span>
+        </div>
+        <ul class="breakdown-list">
+          @for (group of report.groups; track group.currency) {
+            <li class="breakdown-item">
+              <div class="breakdown-row-label">
+                <span class="currency-code">{{ group.currency }}</span>
+                <span class="tabular-nums breakdown-count">
+                  {{ formatCount(group.employeeCount) }}
+                  ({{ headcountSharePercent(group.employeeCount) }}%)
+                </span>
+              </div>
+              <div class="breakdown-track" aria-hidden="true">
+                <div
+                  class="breakdown-fill"
+                  [style.width.%]="headcountSharePercent(group.employeeCount)"
+                ></div>
               </div>
             </li>
           }

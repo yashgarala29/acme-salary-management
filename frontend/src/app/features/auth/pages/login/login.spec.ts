@@ -113,4 +113,31 @@ describe('LoginPage authentication, validation, and 429 countdown', () => {
     httpMock.expectOne('/api/v1/session').flush({ actor: 'reviewer' });
     expect(navSpy).toHaveBeenCalledWith('/employees');
   });
+
+  it('handles HTTP 500 server failures and missing Retry-After headers safely with 60s default cooldown', () => {
+    component.form.setValue({ username: 'reviewer', password: 'valid-password' });
+
+    component.submit();
+    httpMock
+      .expectOne('/api/v1/auth/login')
+      .flush({ code: 'INTERNAL_ERROR' }, { status: 500, statusText: 'Internal Server Error' });
+    fixture.detectChanges();
+    expect(component.formError()).toBeTruthy();
+    expect(component.throttleRemainingSeconds()).toBe(0);
+
+    component.submit();
+    httpMock
+      .expectOne('/api/v1/auth/login')
+      .flush(
+        { code: 'TOO_MANY_REQUESTS', message: 'Throttled' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+    fixture.detectChanges();
+
+    expect(component.throttleRemainingSeconds()).toBe(60);
+    expect(component.submitDisabled()).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(component.throttleRemainingSeconds()).toBe(0);
+    expect(component.submitDisabled()).toBe(false);
+  });
 });

@@ -84,9 +84,13 @@ describe('PaySummaryPage', () => {
     expect(host.querySelector('[data-testid="report-headcount"]')?.textContent?.trim()).toBe(
       '3 employees in scope',
     );
+    expect(host.querySelector('[data-testid="report-currencies"]')?.textContent?.trim()).toBe(
+      '2 currencies represented',
+    );
     expect(host.textContent).toContain('INR 1,620,000.00');
     expect(host.textContent).toContain('INR 810,000.00');
     expect(host.textContent).toContain('USD 99,999,999,999,999,990.00');
+    expect(host.textContent).toContain('Headcount distribution by currency');
   });
 
   it('navigates View employees with currency scope while clearing prior directory search text', () => {
@@ -131,5 +135,43 @@ describe('PaySummaryPage', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'No compensation records match this scope.',
     );
+  });
+
+  it('forwards combined country, department, and currency filters and recovers from report errors via retry', () => {
+    httpMock
+      .expectOne('/api/v1/reports/pay-summary')
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+
+    expect(component.error()).toContain('temporarily unavailable');
+    component.retry();
+    httpMock.expectOne('/api/v1/reports/pay-summary').flush({ groups: [] });
+    fixture.detectChanges();
+    expect(component.error()).toBeNull();
+
+    component.filterForm.setValue({ country: 'IN', department: 'ENG', currency: 'INR' });
+    component.onFilterChange();
+
+    const filteredReq = httpMock.expectOne(
+      (r) =>
+        r.url === '/api/v1/reports/pay-summary' &&
+        r.params.get('country') === 'IN' &&
+        r.params.get('department') === 'ENG' &&
+        r.params.get('currency') === 'INR',
+    );
+    filteredReq.flush({
+      groups: [
+        {
+          currency: 'INR',
+          employeeCount: 1,
+          totalAnnualPay: '720000.00',
+          minAnnualPay: '720000.00',
+          averageAnnualPay: '720000.00',
+          maxAnnualPay: '720000.00',
+        },
+      ],
+    });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('1 currency represented');
   });
 });

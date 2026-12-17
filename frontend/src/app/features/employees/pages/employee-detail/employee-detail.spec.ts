@@ -290,4 +290,134 @@ describe('EmployeeDetailPage, SalaryRevisionPanel, and SalaryHistorySection', ()
       hasPrevious: false,
     });
   });
+
+  it('handles salary decrease, validates reason limits, paginates identical-timestamp history, retries errors, and reconciles network failure', () => {
+    flushInitialLoad();
+    const host = fixture.nativeElement as HTMLElement;
+
+    // Unknown/404 employee route shows recovery back to employees.
+    paramMap$.next(convertToParamMap({ id: '00000000-0000-0000-0000-000000000000' }));
+    httpMock
+      .expectOne('/api/v1/employees/00000000-0000-0000-0000-000000000000')
+      .flush(
+        { code: 'EMPLOYEE_NOT_FOUND', message: 'Employee not found' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Employee record unavailable');
+    expect(host.querySelector('a[href="/employees"]')).toBeTruthy();
+
+    // Return to active employee with paginated identical-timestamp history and test retry + paging.
+    paramMap$.next(convertToParamMap({ id: empId }));
+    httpMock
+      .expectOne(`/api/v1/employees/${empId}`)
+      .flush({ ...baseEmployee, version: 3, annualAmount: '500000.00' });
+    fixture.detectChanges();
+    httpMock
+      .expectOne(`/api/v1/employees/${empId}/salary-history?page=0&size=25`)
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+
+    const retryHistoryBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Retry history'),
+    )!;
+    retryHistoryBtn.click();
+    httpMock.expectOne(`/api/v1/employees/${empId}/salary-history?page=0&size=25`).flush({
+      items: [
+        {
+          version: 3,
+          previousAmount: '550000.00',
+          newAmount: '500000.00',
+          currency: 'INR',
+          changeAmount: '-50000.00',
+          changePercentage: '-9.09',
+          changeType: 'DECREASE',
+          reason: 'Role band adjustment',
+          changedBy: 'reviewer',
+          changedAt: '2026-01-12T10:00:00Z',
+        },
+        {
+          version: 2,
+          previousAmount: '600000.00',
+          newAmount: '550000.00',
+          currency: 'INR',
+          changeAmount: '-50000.00',
+          changePercentage: '-8.33',
+          changeType: 'DECREASE',
+          reason: 'Same timestamp earlier entry',
+          changedBy: 'reviewer',
+          changedAt: '2026-01-12T10:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 25,
+      totalElements: 3,
+      totalPages: 2,
+      hasNext: true,
+      hasPrevious: false,
+    });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('-9.09%');
+
+    const sizeSelect = host.querySelector<HTMLSelectElement>('#history-page-size')!;
+    sizeSelect.value = '10';
+    sizeSelect.dispatchEvent(new Event('change'));
+    httpMock.expectOne(`/api/v1/employees/${empId}/salary-history?page=0&size=10`).flush({
+      items: [],
+      page: 0,
+      size: 10,
+      totalElements: 3,
+      totalPages: 1,
+      hasNext: false,
+      hasPrevious: false,
+    });
+
+    // Reason > 240 chars is blocked client-side; ambiguous network failure reconciles employee state.
+    const reviseBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Revise salary'),
+    )!;
+    reviseBtn.click();
+    fixture.detectChanges();
+
+    const amountInput = host.querySelector<HTMLInputElement>(
+      'input[formControlName="annualAmount"]',
+    )!;
+    const reasonInput = host.querySelector<HTMLInputElement>('input[formControlName="reason"]')!;
+    amountInput.value = '510000.00';
+    amountInput.dispatchEvent(new Event('input'));
+    reasonInput.value = 'R'.repeat(241);
+    reasonInput.dispatchEvent(new Event('input'));
+
+    const submitBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Save revision'),
+    )!;
+    submitBtn.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('240 characters');
+    httpMock.expectNone(`/api/v1/employees/${empId}/salary-revisions`);
+
+    reasonInput.value = 'Corrected reason';
+    reasonInput.dispatchEvent(new Event('input'));
+    submitBtn.click();
+
+    httpMock
+      .expectOne(`/api/v1/employees/${empId}/salary-revisions`)
+      .error(new ProgressEvent('error'));
+    httpMock
+      .expectOne(`/api/v1/employees/${empId}`)
+      .flush({ ...baseEmployee, version: 4, annualAmount: '510000.00' });
+    fixture.detectChanges();
+    httpMock.expectOne(`/api/v1/employees/${empId}/salary-history?page=0&size=10`).flush({
+      items: [],
+      page: 0,
+      size: 10,
+      totalElements: 4,
+      totalPages: 1,
+      hasNext: false,
+      hasPrevious: false,
+    });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Latest server state refreshed');
+    expect(component.employee()?.version).toBe(4);
+  });
 });
